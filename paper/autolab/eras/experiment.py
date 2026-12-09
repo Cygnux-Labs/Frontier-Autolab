@@ -158,6 +158,8 @@ def run_old(a, raw, eras):
 
 
 def run_new(a, raw, eras):
+    if eras != ERAS[:len(eras)]:  # a history lab's cycles are always the first n eras
+        raise SystemExit("--eras for the new system must run from E1 without gaps, e.g. E1,E2,E3")
     data = raw / f"new-{a.run}"
     data.mkdir(parents=True, exist_ok=True)
     engine = Engine(DB(str(data / "autolab.db")), Bus(), str(data))

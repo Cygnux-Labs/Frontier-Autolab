@@ -40,6 +40,41 @@ class HarnessTests(unittest.TestCase):
         self.assertTrue((eras / "E2" / "judge_briefing.md").is_file())  # kept for the record, unused
         self.assertIn("Fixed world of E2.", json.loads((eras.parent / "logs" / "E2_board.json").read_text())["prompt"])
 
+    def test_the_claude_code_client_keeps_each_thread_s_cost_failed_tries_included(self):
+        """Review of #7: the memos run in parallel threads, and one shared last_cost could log another call's cost."""
+        import threading
+        from autolab.providers import ProviderError
+        from harness.llm import ClaudeCodeClient
+        client, seen = ClaudeCodeClient(), {}
+        tried = set()
+
+        def complete(cc, system, prompt, budget):
+            if prompt == "flaky" and prompt not in tried:
+                tried.add(prompt)
+                raise ProviderError("overloaded", again=True, cost=0.02)
+            return prompt, {"flaky": 0.05, "steady": 0.30}[prompt]
+
+        first_done, second_done = threading.Event(), threading.Event()
+
+        def first():  # reads its cost only after the other thread's call has finished
+            client.complete("claude-sonnet-5-5", "flaky")
+            first_done.set()
+            second_done.wait(5)
+            seen["flaky"] = client.last_cost
+
+        def second():
+            first_done.wait(5)
+            client.complete("claude-sonnet-5-5", "steady")
+            seen["steady"] = client.last_cost
+            second_done.set()
+        with mock.patch("autolab.providers.ClaudeCode.complete", complete), mock.patch("time.sleep", lambda s: None):
+            threads = [threading.Thread(target=first), threading.Thread(target=second)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+        self.assertEqual(seen, {"flaky": 0.07, "steady": 0.30})
+
     def test_without_briefings_the_judge_writes_the_next(self):
         eras = self.go()
         self.assertFalse((eras / "E2" / "judge_briefing.md").exists())

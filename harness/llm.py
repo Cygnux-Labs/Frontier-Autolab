@@ -4,6 +4,7 @@ import json
 import os
 import random
 import re
+import threading
 import time
 
 
@@ -40,27 +41,35 @@ class AnthropicClient:
 
 class ClaudeCodeClient:
     """The same prompts through Claude Code on the person's plan, for running without an API key. `last_cost` is the
-    dollars of the latest call; a plan's usage limit is waited out."""
+    dollars of this thread's latest call, failed tries included (the memos are written in parallel threads); a plan's
+    usage limit is waited out, trying again at least every LIMIT_POLL seconds, since a stated reset can be late."""
 
-    LIMIT_POLL = 900  # seconds between tries when a usage limit names no reset time
+    LIMIT_POLL = 900
 
     def __init__(self, budget: float = 1.0):
         self.budget = budget
-        self.last_cost = None
+        self._local = threading.local()
+
+    @property
+    def last_cost(self):
+        return getattr(self._local, "cost", None)
 
     def complete(self, model: str, prompt: str, web_search: bool = False, retries: int = 4) -> str:
         from autolab.providers import ClaudeCode, ProviderError, UsageLimit
         cc = ClaudeCode(model, tools="WebSearch" if web_search else "")
-        attempt = 0
+        attempt, spent = 0, 0.0
         while True:
             try:
-                text, self.last_cost = cc.complete("Follow the instructions in the message.", prompt, self.budget)
+                text, cost = cc.complete("Follow the instructions in the message.", prompt, self.budget)
+                self._local.cost = spent + cost
                 return text
             except UsageLimit as e:
-                wait = max(60.0, e.resets + 120 - time.time()) if e.resets else self.LIMIT_POLL
+                spent += e.cost or 0.0
+                wait = min(self.LIMIT_POLL, max(60.0, e.resets + 120 - time.time())) if e.resets else self.LIMIT_POLL
                 print(f"  ! usage limit: retrying in {wait / 60:.0f} min")
                 time.sleep(wait)
             except ProviderError as e:
+                spent += e.cost or 0.0
                 attempt += 1
                 if not e.again or attempt >= retries:
                     raise

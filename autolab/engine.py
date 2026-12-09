@@ -178,8 +178,10 @@ PATH_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*
 BUILD_BUDGET = 5.0  # the most one engineering session may spend; the lab's own cap still applies
 SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", "data", ".autolab"}  # not shown as the product's files
 FINAL = {"completed", "failed", "cancelled"}
-# "mn" and "bn" too: a source's "3.8mn podcasts" read as 3.8 and a report's correctly cited "3.8M" was flagged (12-09)
-NUM = re.compile(r"(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(%|percent|thousand|million|billion|(?:mn|bn|[kmb])\b)?", re.I)
+# "mn" and "bn" too: a source's "3.8mn podcasts" read as 3.8 and a report's correctly cited "3.8M" was flagged (12-09);
+# lower case only, so "3 MN clinics" or "55401 MN" (Minnesota) stay plain numbers
+SCALE_WORD = r"(%|percent|thousand|million|billion|(?:(?-i:mn|bn)|[kmb])\b)?"
+NUM = re.compile(r"(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*" + SCALE_WORD, re.I)
 SCALE = {"thousand": 1e3, "k": 1e3, "million": 1e6, "m": 1e6, "mn": 1e6, "billion": 1e9, "b": 1e9, "bn": 1e9}
 BUCKET = {"needs_input": "needs_input", "failed": "failed", "review": "review", "running": "running",
           "stopping": "running", "stopped": "done"}
@@ -261,7 +263,7 @@ def stray_numbers(text, cited):
     return stray
 
 
-TERM = r"\$?\s*(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(%|percent|thousand|million|billion|[kmb]\b)?"
+TERM = r"\$?\s*(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*" + SCALE_WORD
 CALC = re.compile(TERM + r"\s*([×x*÷/+−-])\s*" + TERM + r"\s*(=|≈|~)\s*(?:about\s*|roughly\s*)?" + TERM, re.I)
 PCT_OF = re.compile(r"(\d+(?:\.\d+)?)\s*(?:%|percent)\s+of\s+" + TERM + r"\s*(=|≈|~|is|equals)\s*(?:about\s*|roughly\s*)?" + TERM, re.I)
 OPS = {"×": lambda a, b: a * b, "x": lambda a, b: a * b, "*": lambda a, b: a * b, "÷": lambda a, b: a / b,

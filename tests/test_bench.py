@@ -126,6 +126,39 @@ class BenchTests(unittest.TestCase):
         self.assertEqual(slept, [bench.LIMIT_POLL])
         self.assertTrue(results["complete"])
 
+    def test_a_long_limit_spends_one_early_try_and_keeps_the_lab_s_next_try(self):
+        """Review of #7: retrying every LIMIT_POLL used up the engine's LIMIT_TRIES during a long limit, and the lab
+        then said it waits for the person and dropped its own continue at the named reset."""
+        from unittest import mock
+        from autolab.db import DB
+        from autolab.engine import LIMIT_TRIES
+        from autolab.providers import UsageLimit
+        from tests.test_long_runs import LIMIT, paid_mock
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        out, calls, slept = pathlib.Path(tmp.name) / "bench", [], []
+        inner = paid_mock(calls, None, cost=0.0)()
+        answer = inner.complete
+
+        def limited_from_40(system, prompt, budget, context=None):  # the limit stays on from call 40
+            if len(calls) >= 39:
+                calls.append("limited")
+                raise UsageLimit(LIMIT)
+            return answer(system, prompt, budget, context)
+        inner.complete = limited_from_40
+        real = bench.time.sleep
+        with mock.patch.object(bench.time, "sleep", lambda s: slept.append(s) if s >= 60 else real(s)), \
+                mock.patch.object(bench, "LIMIT_WAIT", 4 * 3600), \
+                mock.patch("autolab.providers.resets_at", lambda text, now=None: time.time() + 3 * 3600):
+            results = bench.run(["dry"], out, out / "data", sectors=["software"], seconds=300,
+                                providers={"mock": lambda m: inner})
+        self.assertEqual(slept[0], bench.LIMIT_POLL)  # one early try
+        self.assertGreater(slept[1], bench.LIMIT_POLL)  # then the named reset
+        lab = DB(str(out / "data" / "autolab.db")).one("SELECT resume FROM labs")
+        self.assertLessEqual(lab["resume"].get("limit_tries") or 0, LIMIT_TRIES)
+        self.assertIsNotNone(lab["resume"]["ended"].get("next_try"))  # it still continues itself at the reset
+        self.assertTrue(results["complete"] or results["paused"])
+
     def test_a_rerun_continues_a_paused_lab_at_once(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

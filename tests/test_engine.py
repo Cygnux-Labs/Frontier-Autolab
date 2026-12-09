@@ -317,6 +317,11 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(numbers("3.8mn podcasts, a $2bn round"), [3.8e6, 2e9])
         self.assertEqual(stray_numbers("out of 3.8M indexed", [{"content": "They have 3.8mn podcasts.", "value": None}]),
                          [])
+        # lower case only: "MN" after a number is Minnesota or a count, not millions (review of #7)
+        self.assertEqual(numbers("Minneapolis 55401 MN"), [55401.0])
+        self.assertEqual(stray_numbers("We will pilot with 3 MN dental clinics", []), [])
+        from autolab.engine import arithmetic_errors
+        self.assertEqual(arithmetic_errors("30 x 100,000 = 3mn"), (1, []))  # the sum's own reader knows "mn" too
 
     def test_a_recheck_marks_a_quote_stale_when_its_source_changed(self):
         self.tool("cite", source_id=self.src["id"], quote="Teams spend about $1,200 per month on contractors.")
