@@ -19,10 +19,6 @@ Paste this into Claude Code, Codex, Cursor or any coding agent:
 Install Frontier Autolab for me and start it: follow https://raw.githubusercontent.com/Cygnux-Labs/Frontier-Autolab/main/docs/agent-install.md
 ```
 
-The agent asks before installing, puts it in its own virtual environment, checks it on the free offline model, starts
-the app and shows you how to use it, without `sudo`, API keys or spending anything. To do it yourself, see
-[Install by hand](#install-by-hand).
-
 <div align="center">
 
 <img src="docs/images/demo.gif" alt="A dry run from start to finish: a goal typed in, the lab's two questions answered, the board's pick with its proof panel, the task tree, the bets, a quote found word for word in its saved source, the agents, the built code and the results" width="900">
