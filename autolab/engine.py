@@ -601,7 +601,9 @@ class Engine:
 
     # ---------- public API ----------
     def create_lab(self, goal, world="founder", model="dry", target="mvp", independence="ask_first",
-                   spend_cap=5.0, cycles=2, key=None, compute="local"):
+                   spend_cap=5.0, cycles=2, key=None, compute="local", briefings=None):
+        """`briefings`: a history lab's world briefing for each era, written before it starts, so an experiment can give
+        every system it compares the same world; None has The Record write each one."""
         if not (goal or "").strip():
             raise ValueError("a goal is required")
         compute = check_compute(compute or "local")
@@ -616,6 +618,9 @@ class Engine:
         if independence not in ("ask_first", "independent"):
             raise ValueError("independence must be ask_first or independent")
         plan = org.cycles_for(world, max(1, min(int(cycles), 9 if world == "history" else 5)))
+        if briefings is not None and (world != "history" or len(briefings) != len(plan)
+                                      or not all(isinstance(b, str) and b.strip() for b in briefings)):
+            raise ValueError(f"briefings are for a history lab: one non-empty text for each of its {len(plan)} eras")
         roles = [r for r in org.load_roles(self.data) if r["enabled"]]
         for r in roles:
             if model != "dry" and r["model"] not in ("lab", "dry"):
@@ -628,9 +633,9 @@ class Engine:
             self.db.insert("labs", id=lab_id, goal=goal.strip(), world=world, status="running", provider=provider,
                            model=model, target=target, independence=independence, spend_cap=float(spend_cap), compute=compute,
                            cycles_total=len(plan), title=goal.strip()[:80], playbook=self._founder_lessons())
-            for c in plan:
+            for i, c in enumerate(plan):
                 self.db.insert("cycles", id=new_id("cyc"), lab_id=lab_id, k=c["k"], label=c["label"], mode=c["mode"],
-                               status="planned")
+                               status="planned", fixed_briefing=briefings[i].strip() if briefings else None)
             for r in roles:
                 self.db.insert("agents", id=new_id("agt"), lab_id=lab_id, role=r["role"], name=r["title"],
                                title=r["title"], department=r["department"], job=r["job"], state="initializing",
@@ -2381,7 +2386,8 @@ class Engine:
 
     def _run_cycle(self, lab_id, cyc):
         lab = self._lab(lab_id)
-        cycle = {**org.cycles_for(lab["world"], lab["cycles_total"])[cyc["k"] - 1], "id": cyc["id"]}
+        cycle = {**org.cycles_for(lab["world"], lab["cycles_total"])[cyc["k"] - 1], "id": cyc["id"],
+                 "fixed_briefing": cyc.get("fixed_briefing")}
         k = cycle["k"]
         self._set_lab(lab_id, cycle=k)
         if cyc["briefing"]:  # written before a restart
@@ -2452,8 +2458,11 @@ class Engine:
                             self._log(lab_id, record["id"], "error", cycle["k"], title="Fetch failed", text=f"{hit['url']}: {e}")
                             continue
                         break
-        out = self._call(lab_id, "record", "briefing", org.briefing_prompt(lab, cycle, sources),
-                         {"label": cycle["label"], "sources": sources})
+        if cycle.get("fixed_briefing"):  # given when the lab was created: The Record doesn't choose this era's facts
+            out = {"briefing": cycle["fixed_briefing"]}
+        else:
+            out = self._call(lab_id, "record", "briefing", org.briefing_prompt(lab, cycle, sources),
+                             {"label": cycle["label"], "sources": sources})
         text = str(out.get("briefing") or "")
         kept, dropped = 0, []
         for q in dicts(out.get("quotes")):
@@ -2464,7 +2473,8 @@ class Engine:
                 dropped.append(str(e))
         self._log(lab_id, record["id"], "output", cycle["k"], title="World briefing", text=text,
                   file=f"research/briefing-cycle-{cycle['k']}.md",
-                  data={"quotes_verified": kept, "quotes_rejected": len(dropped), "sources": [s["id"] for s in sources]})
+                  data={"quotes_verified": kept, "quotes_rejected": len(dropped), "sources": [s["id"] for s in sources],
+                        "fixed": bool(cycle.get("fixed_briefing"))})
         self.db.update("cycles", cycle["id"], briefing=text)
         self._write(lab_id, f"research/briefing-cycle-{cycle['k']}.md", f"# World briefing, {cycle['label']}\n\n{text}\n")
         if lab["world"] == "history" or lab["provider"] == "mock":

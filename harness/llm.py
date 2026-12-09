@@ -38,6 +38,36 @@ class AnthropicClient:
         return ""
 
 
+class ClaudeCodeClient:
+    """The same prompts through Claude Code on the person's plan, for running without an API key. `last_cost` is the
+    dollars of the latest call; a plan's usage limit is waited out."""
+
+    LIMIT_POLL = 900  # seconds between tries when a usage limit names no reset time
+
+    def __init__(self, budget: float = 1.0):
+        self.budget = budget
+        self.last_cost = None
+
+    def complete(self, model: str, prompt: str, web_search: bool = False, retries: int = 4) -> str:
+        from autolab.providers import ClaudeCode, ProviderError, UsageLimit
+        cc = ClaudeCode(model, tools="WebSearch" if web_search else "")
+        attempt = 0
+        while True:
+            try:
+                text, self.last_cost = cc.complete("Follow the instructions in the message.", prompt, self.budget)
+                return text
+            except UsageLimit as e:
+                wait = max(60.0, e.resets + 120 - time.time()) if e.resets else self.LIMIT_POLL
+                print(f"  ! usage limit: retrying in {wait / 60:.0f} min")
+                time.sleep(wait)
+            except ProviderError as e:
+                attempt += 1
+                if not e.again or attempt >= retries:
+                    raise
+                print(f"  ! {e}: retrying in {2 ** attempt * 10}s")
+                time.sleep(2 ** attempt * 10)
+
+
 class MockClient:
     """Returns well-formed placeholder output so the whole pipeline can be tested offline."""
 

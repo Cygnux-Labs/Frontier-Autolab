@@ -20,18 +20,17 @@ the command that reruns it. Costs are model spend on Claude Sonnet 5.5 unless st
 
 | Experiment | Status | Cost |
 | --- | --- | --- |
-| Spectrum on Claude Sonnet 5.5 (12 fields, an idea lab and a question each) | 8 of 24 labs done 2026-12-09, every promise held | about $44 in all |
+| Spectrum on Claude Sonnet 5.5 (12 fields, an idea lab and a question each) | 10 of 24 labs done 2026-12-09, every promise held | about $44 in all |
+| The era test, rerun: does Frontier Autolab fix the first paper's four failures? ([eras/](eras/README.md)) | the first paper's system and Autolab on one model, the same briefings, one blind outside judge, three runs each; started 2026-12-09 | about $120 in all (estimate) |
 | Sealed forecasts, set 1 (33 startups from 2026) | sealed 2026-12-04; outcomes June and December 2027 | already spent |
 
-## Planned (each needs a spend approval; none has started)
+## Planned
 
 | # | Experiment | Question | Design | Measures | Cost |
 | --- | --- | --- | --- | --- | --- |
 | P1 | Sealed fact-set round 4 | Do the fixes hold on new questions? | 30 new questions, keys from records, the file's hash committed to the public repo before the run | accuracy on sealed and corrected keys; claims found at their source | about $5 |
-| P2 | Ablations | What does each part add? | the spectrum's 12 idea goals with one part off at a time: proof checks, Red Team, Playbook, cruxes | promises held; fair score (middle of three judgings); claims verified; cost | about $180 (4 x 12 labs) |
-| P3 | Model scaling | Does the harness get better with a better model? | the 12 questions and 12 idea goals on Haiku 5.5, Sonnet 5.5 and Opus 5.5 | accuracy; promises held; fair score; cost | about $150 (Opus about twice Sonnet) |
-| P4 | Repeated trials | How much is run-to-run noise? | the spectrum's idea labs twice more on Sonnet | spread of fair scores and picks | about $90 |
-| P5 | Sealed forecasts, set 2 | Is a model's judgment better than the base rate where it can't remember? | a new set of companies launched after the models' training, sealed with its hash committed publicly | AUC and Brier against the base rate, with and without companies a model can name | about $5 now; scored a year later |
-| P6 | Cruxes, clean arm | Is the gain the cruxes rule's alone? | the same decisions asked again with only the cruxes rule removed, twice each for the wobble | areas covered, up and down | about $5 |
+| P2 | Eras the models can't remember | Is the era test's difference judgment or recall? | a made-up technology history with its answer key written first, and a period after the models' training | the era test's measures | to be costed |
 
-Together about $435 on Sonnet through Claude Code, spread over days by the plan's usage limits.
+The era test replaced the earlier plans for ablations, model scaling and repeated trials: old against new on one model
+is the comparison the paper needs, and three runs of each measure the noise. A second sealed forecast set was dropped
+for now (no result before 2027).

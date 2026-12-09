@@ -63,6 +63,22 @@ class EngineTests(unittest.TestCase):
         self.assertIn("## Citation check (by code)", report)
         self.assertTrue(detail["activity"] and detail["tools"])
 
+    def test_a_history_lab_uses_the_briefings_it_was_given(self):
+        given = [f"Briefing for era {k}: only what was public then." for k in (1, 2)]
+        lab_id = self.engine.create_lab("become the era's most important company", world="history", model="dry",
+                                        target="validate", independence="independent", cycles=2, briefings=given)
+        lab = wait_for(self.engine, lab_id, {"review", "failed"})
+        self.assertEqual(lab["status"], "review", self.engine.timeline(lab_id)[-1])
+        self.assertEqual([c["briefing"] for c in self.engine.lab(lab_id)["cycles"]], given)
+        logged = [e["body"]["data"] for e in self.engine.db.all("SELECT body FROM timeline WHERE lab_id = ? AND kind = "
+                                                                "'output' ORDER BY seq", lab_id)
+                  if e["body"].get("title") == "World briefing"]
+        self.assertEqual([d["fixed"] for d in logged], [True, True])
+        with self.assertRaises(ValueError):  # one for each era
+            self.engine.create_lab("x", world="history", model="dry", cycles=2, briefings=given[:1])
+        with self.assertRaises(ValueError):  # a founder lab researches its own world
+            self.engine.create_lab("x", world="founder", model="dry", cycles=2, briefings=given)
+
     def test_the_same_key_never_starts_a_second_lab(self):
         a = self.engine.create_lab("x market", model="dry", independence="independent", cycles=1, key="k1")
         b = self.engine.create_lab("x market", model="dry", independence="independent", cycles=1, key="k1")
