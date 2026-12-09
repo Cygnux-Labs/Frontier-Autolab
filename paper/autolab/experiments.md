@@ -9,6 +9,7 @@ the command that reruns it. Costs are model spend on Claude Sonnet 5.5 unless st
 | Experiment | Question | Result | Rerun |
 | --- | --- | --- | --- |
 | Spectrum, offline model | Is every promise checked, and does it hold, across twelve fields? | 24 of 24 labs, every promise | `python -m autolab spectrum --models dry --out runs/spectrum-dry` |
+| Spectrum, Claude Sonnet 5.5 (2026-12-09) | The same on a real model | [results/spectrum-sonnet/](results/spectrum-sonnet/README.md): 24 labs, $39.96; six promises in every lab, the report promise in 10 of 12 (a checker bug, fixed; a segment range) | `python -m autolab spectrum --models claude-code:claude-sonnet-5-5 --cap 4 --approve --out runs/spectrum-sonnet` |
 | Sealed fact-set rounds 1-3 | How accurate are answers, and what fails? | [results/fact-rounds.md](results/fact-rounds.md) | the question files are private until published; then `python -m autolab ask` per question |
 | History backtest (171 companies) | Can history validate a model's judgment of startups? | no: the models remember (findings §1) | `python -m autolab backtest` |
 | Judging noise, argument balance, herding, founder steering, plateau | How do agent organizations fail? | findings §2-6 | real labs, 12-04 |
@@ -21,7 +22,6 @@ the command that reruns it. Costs are model spend on Claude Sonnet 5.5 unless st
 
 | Experiment | Status | Cost |
 | --- | --- | --- |
-| Spectrum on Claude Sonnet 5.5 (12 fields, an idea lab and a question each) | 10 of 24 labs done 2026-12-09, every promise held | about $44 in all |
 | Sealed forecasts, set 1 (33 startups from 2026) | sealed 2026-12-04; outcomes June and December 2027 | already spent |
 
 ## Planned

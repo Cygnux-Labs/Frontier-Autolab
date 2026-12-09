@@ -178,8 +178,9 @@ PATH_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*
 BUILD_BUDGET = 5.0  # the most one engineering session may spend; the lab's own cap still applies
 SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", "data", ".autolab"}  # not shown as the product's files
 FINAL = {"completed", "failed", "cancelled"}
-NUM = re.compile(r"(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(%|percent|thousand|million|billion|[kmb]\b)?", re.I)
-SCALE = {"thousand": 1e3, "k": 1e3, "million": 1e6, "m": 1e6, "billion": 1e9, "b": 1e9}
+# "mn" and "bn" too: a source's "3.8mn podcasts" read as 3.8 and a report's correctly cited "3.8M" was flagged (12-09)
+NUM = re.compile(r"(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(%|percent|thousand|million|billion|(?:mn|bn|[kmb])\b)?", re.I)
+SCALE = {"thousand": 1e3, "k": 1e3, "million": 1e6, "m": 1e6, "mn": 1e6, "billion": 1e9, "b": 1e9, "bn": 1e9}
 BUCKET = {"needs_input": "needs_input", "failed": "failed", "review": "review", "running": "running",
           "stopping": "running", "stopped": "done"}
 
