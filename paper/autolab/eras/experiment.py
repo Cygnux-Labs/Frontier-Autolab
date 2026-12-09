@@ -28,7 +28,7 @@ sys.path.insert(0, str(REPO))
 
 from autolab import bench  # noqa: E402
 from autolab.db import DB, Bus  # noqa: E402
-from autolab.engine import Engine, parse_json  # noqa: E402
+from autolab.engine import Engine, decision_md, parse_json  # noqa: E402
 from autolab.providers import ClaudeCode  # noqa: E402
 from harness.eras import ERAS  # noqa: E402
 
@@ -165,17 +165,21 @@ def run_new(a, raw, eras):
     lab_id = engine.create_lab(MANDATE, world="history", model="dry" if a.dry else f"claude-code:{PLAYER}",
                                target="validate", independence="independent", spend_cap=NEW_CAP_PER_ERA * len(eras),
                                cycles=len(eras), key=f"eras-new-{a.run}-{len(eras)}", briefings=given)
+    if engine._lab(lab_id)["status"] == "stopped":  # paused at a usage limit before this process: try it again now
+        engine.continue_stage(lab_id)
     bench.wait(engine, lab_id, True, 12 * 3600)
     if bench.through_limits(engine, lab_id, True, 12 * 3600, 0.0) is None:  # continued after each usage-limit reset
         raise SystemExit(f"{lab_id}: the usage limit's wait passed its bound; continue it later")
     lab = engine._lab(lab_id)
     if lab["status"] != "review":
         raise SystemExit(f"{lab_id} ended {lab['status']}: see {data}")
-    out = {"decisions": {}, "internal": {}, "playbook": lab["playbook"], "spent": lab["spent"], "lab": lab_id}
-    work = data / "labs" / lab_id / "workspace" / "reports"
-    for c in engine.db.all("SELECT k, scores FROM cycles WHERE lab_id = ? ORDER BY k", lab_id):
+    out = {"decisions": {}, "internal": {}, "playbook": lab["playbook"], "spent": lab["spent"], "lab": lab_id,
+           "seconds": lab["updated"] - lab["created"]}  # the lab's own span: a run continued after a restart counts whole
+    for c in engine.db.all("SELECT k, label, decision, critique, scores FROM cycles WHERE lab_id = ? ORDER BY k", lab_id):
         key = eras[c["k"] - 1].key
-        out["decisions"][key] = (work / f"decision-cycle-{c['k']}.md").read_text()
+        # from the record, not the report file written during the run: reports written before 12-09 left out what the
+        # board kills and keeps, and the judge read "not stated" where the first paper's system said it
+        out["decisions"][key] = decision_md({"label": c["label"]}, c["decision"] or {}, c["critique"] or {})
         out["internal"][key] = c["scores"]
     return out
 
@@ -192,7 +196,7 @@ def run(a):
     commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=REPO, capture_output=True, text=True).stdout.strip()
     (out / "run.json").write_text(json.dumps({"arm": a.arm, "run": a.run, "eras": [e.key for e in eras],
                                               "model": "dry" if a.dry else PLAYER, "spent": round(got["spent"], 4),
-                                              "seconds": round(time.time() - start), "commit": commit,
+                                              "seconds": round(got.get("seconds") or time.time() - start), "commit": commit,
                                               "lab": got.get("lab"), "internal_scores": got["internal"]}, indent=1))
     print(f"{a.arm}-{a.run}: ${got['spent']:.2f}, {(time.time() - start) / 60:.0f} min -> {out}")
 
@@ -206,7 +210,10 @@ def card_prompt(era, decision):
 
 
 def card_text(card):
-    return "\n".join(f"- {k.replace('_', ' ').capitalize()}: {card.get(k, 'not stated')}" for k in CARD)
+    """A card as the judge reads it, without what would name the system: a board that called the company after its
+    own system ("Frontier Autolab", run new-2), or Autolab's bet ids."""
+    text = "\n".join(f"- {k.replace('_', ' ').capitalize()}: {card.get(k, 'not stated')}" for k in CARD)
+    return re.sub(r"\bbet_[0-9a-f]{12}\b", "a bet", re.sub(r"\bFrontier (Autolab|Lab)\b", "the company", text))
 
 
 def judge_prompt(era, briefing, card):
@@ -263,6 +270,9 @@ def judge(a, model):
     path = out / "judging.json"
     state = json.loads(path.read_text()) if path.is_file() else {"cards": {}, "judgments": {}, "pivots": {}, "lessons": {}}
     save = lambda: path.write_text(json.dumps(state, indent=1))  # noqa: E731  after every call: a stop loses nothing
+    for name in filter(None, (a.redo or "").split(",")):  # a run whose decisions were exported again: judged afresh
+        for part in ("cards", "judgments", "pivots"):
+            state[part] = {k: v for k, v in state[part].items() if k.split("/")[0] != name}
     runs = sorted(p for p in (out / "runs").iterdir() if (p / "run.json").is_file())
     items = [(r.name, e) for r in runs for e in ERAS if (r / f"{e.key}-decision.md").is_file()]
     random.Random(7).shuffle(items)  # the judge meets the decisions in a fixed random order, never system by system
@@ -441,6 +451,7 @@ def main():
     ap.add_argument("--raw", default=str(REPO / "runs" / "eras"), help="each run's own records (not in git)")
     ap.add_argument("--out", default=str(REPO / "paper" / "autolab" / "results" / "eras"))
     ap.add_argument("--dry", action="store_true", help="offline models; nothing is spent")
+    ap.add_argument("--redo", help="judge: runs to judge afresh, e.g. new-1,new-2 (their cards, judgments and pivots)")
     a = ap.parse_args()
     model = Model(a.dry)
     if a.step == "briefings":

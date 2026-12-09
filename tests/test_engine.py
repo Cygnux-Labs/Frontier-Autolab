@@ -63,6 +63,13 @@ class EngineTests(unittest.TestCase):
         self.assertIn("## Citation check (by code)", report)
         self.assertTrue(detail["activity"] and detail["tools"])
 
+    def test_the_decision_report_says_what_the_company_kills_and_keeps(self):
+        d = {"company": "Co", "thesis": "t", "kills": ["the backup bet"], "keeps": ["the evidence base"],
+             "kill_criteria": ["fewer than 5 of 30 pay"]}
+        report = engine_mod.decision_md({"label": "2008"}, d, {})
+        self.assertIn("- the backup bet", report.split("## Kills")[1].split("##")[0])
+        self.assertIn("- the evidence base", report.split("## Keeps")[1].split("##")[0])
+
     def test_a_history_lab_uses_the_briefings_it_was_given(self):
         given = [f"Briefing for era {k}: only what was public then." for k in (1, 2)]
         lab_id = self.engine.create_lab("become the era's most important company", world="history", model="dry",

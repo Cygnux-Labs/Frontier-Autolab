@@ -475,7 +475,9 @@ def fmt(score):
 def decision_md(cycle, d, critique):
     lines = [f"# Board decision, {cycle['label']}", "", f"**{d.get('company')}**: {d.get('thesis')}", "",
              f"- Wedge: {d.get('wedge')}", f"- First customer: {d.get('first_customer')}", f"- Layer: {d.get('layer')}",
-             f"- Plan: {d.get('plan')}", "", "## Kill criteria"]
+             f"- Plan: {d.get('plan')}", "", "## Kills (what the company stops)"]
+    lines += [f"- {k}" for k in d.get("kills") or []] + ["", "## Keeps (what carries forward)"]
+    lines += [f"- {k}" for k in d.get("keeps") or []] + ["", "## Kill criteria"]
     lines += [f"- {k}" for k in d.get("kill_criteria") or []] + ["", "## Dissent"]
     lines += [f"- {x.get('who')}: {x.get('why')}" for x in d.get("dissent") or [] if isinstance(x, dict)]
     lines += ["", "## Red Team"] + [f"- {a.get('task_id')}: {a.get('risk')} Kill if: {a.get('kill_criteria')}"
