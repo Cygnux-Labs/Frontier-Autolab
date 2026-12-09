@@ -15,13 +15,13 @@ the command that reruns it. Costs are model spend on Claude Sonnet 5.5 unless st
 | Cruxes | Does writing cruxes first widen a board's reasoning? | 32.1% to 41.5% of areas, 6 up 0 down | `python paper/notes/cruxes_experiment.py` |
 | MMM-Bench's measures | Ideation and behaviour on 14 real labs | [../notes/2026-12-06-mmm-methods.md](../notes/2026-12-06-mmm-methods.md) | `python paper/notes/mmm_methods.py` |
 | Sandbox reviews 1-3 | Can a script escape, stall the app or forge a number? | [results/sandbox-reviews.md](results/sandbox-reviews.md) | `python -m unittest tests.test_sandbox` |
+| The era test, rerun (2026-12-09) | Does Frontier Autolab fix the first paper's four failures? | [results/eras/](results/eras/README.md): the first paper's rising scores vanish under the controls; Autolab scores lower (54-60 against 63-68), with smaller wedges; about $113 in all | [eras/README.md](eras/README.md) |
 
 ## Running
 
 | Experiment | Status | Cost |
 | --- | --- | --- |
 | Spectrum on Claude Sonnet 5.5 (12 fields, an idea lab and a question each) | 10 of 24 labs done 2026-12-09, every promise held | about $44 in all |
-| The era test, rerun: does Frontier Autolab fix the first paper's four failures? ([eras/](eras/README.md)) | the first paper's system and Autolab on one model, the same briefings, one blind outside judge, three runs each; started 2026-12-09 | about $120 in all (estimate) |
 | Sealed forecasts, set 1 (33 startups from 2026) | sealed 2026-12-04; outcomes June and December 2027 | already spent |
 
 ## Planned
