@@ -63,15 +63,24 @@ class ClaudeCodeTests(unittest.TestCase):
         """12-07: Claude Code checks its budget between turns, and twice one runaway reply wrote about 128,000 tokens,
         $1.29 on a $1.00 cap. Each call now tells it the most a reply may write."""
         sonnet = ClaudeCode("claude-sonnet-5-5")   # $2 in, $10 out a million tokens
-        self.assertEqual(sonnet.output_tokens("short prompt", 0.50), 16_000)   # the API provider's limit
+        self.assertEqual(sonnet.output_tokens("short prompt", 0.50), 16_000)   # MAX_REPLY
         self.assertEqual(sonnet.output_tokens("", 0.05), 5_000)                # what $0.05 buys at $10 a million
         self.assertEqual(sonnet.output_tokens("x" * 300_000, 0.05), 1_000)     # the prompt alone takes the budget
+        # 12-09 review: text in other scripts is more tokens per character, and an unknown model is priced the dearest
+        self.assertLess(sonnet.output_tokens("数" * 30_000, 0.10), sonnet.output_tokens("x" * 30_000, 0.10))
+        self.assertEqual(ClaudeCode("some-new-model").output_tokens("", 0.05), 1_000)   # $50 a million out
         done = mock.Mock(returncode=0, stdout=json.dumps({"result": "{}", "total_cost_usd": 0.01}), stderr="")
         with mock.patch("autolab.providers.subprocess.run", return_value=done) as run:
             sonnet.complete("system", "prompt", 0.05)
-            self.assertEqual(run.call_args.kwargs["env"]["CLAUDE_CODE_MAX_OUTPUT_TOKENS"], "4999")
+            self.assertEqual(run.call_args.kwargs["env"]["CLAUDE_CODE_MAX_OUTPUT_TOKENS"], "4998")
             sonnet.work("system", "task", REPO, 2.0)
             self.assertEqual(run.call_args.kwargs["env"]["CLAUDE_CODE_MAX_OUTPUT_TOKENS"], "16000")
+            sonnet.work("system", "task", REPO, 0.03)   # a working session with 3 cents left: under 3,000 tokens
+            self.assertEqual(run.call_args.kwargs["env"]["CLAUDE_CODE_MAX_OUTPUT_TOKENS"], "2998")
+        api = AnthropicAPI("claude-sonnet-5-5", mock.Mock(settings=lambda pid: {"key": "k", "base_url": "https://x"}))
+        with mock.patch("autolab.providers._request", return_value={"content": [], "usage": {}}) as request:
+            api.complete("system", "prompt", 0.05)
+        self.assertEqual(request.call_args.args[2]["max_tokens"], 4998)   # the API is told the same bound
 
     def test_agents_run_without_the_persons_claude_md_and_outside_the_repo(self):
         done = mock.Mock(returncode=0, stdout=json.dumps({"result": "{}", "total_cost_usd": 0.01}), stderr="")

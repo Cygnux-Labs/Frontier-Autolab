@@ -48,9 +48,12 @@ by reading the source that every function that settles holds first. Real threads
 
 - A provider is trusted to keep to its budget. The Anthropic and OpenAI-compatible APIs are not told a budget.
   Claude Code checks its budget only between turns, so one reply could run past it: twice on 12-07 a runaway reply
-  wrote about 128,000 tokens, $1.29 on a $1.00 cap. Each Claude Code call is now told the most tokens a reply may
-  write (`CLAUDE_CODE_MAX_OUTPUT_TOKENS`): what its budget pays for after the prompt, at the model's output price, at
-  least 1,000 and at most 16,000. Below about $0.01 of budget that floor can still pass it by a cent.
+  wrote about 128,000 tokens, $1.29 on a $1.00 cap. Each Claude Code call and working session, and each Anthropic
+  API call, is now told the most tokens a reply may write (`CLAUDE_CODE_MAX_OUTPUT_TOKENS`, or `max_tokens`): what
+  its budget pays for after the prompt (counted as a token per 2 bytes, more than any text has), at the model's
+  output price (an unknown model's at the dearest), at least 1,000 and at most 16,000. Below what 1,000 tokens cost
+  ($0.01 on Sonnet, $0.02 on Opus, $0.05 on Fable 5.1) a reply can still pass its budget by that much. An
+  OpenAI-compatible provider is told no limit, since endpoints name it differently; none has been tested for real.
 - A web search is held at $0.10, but the search itself is not told that, so with less than $0.10 left one search can
   end a few cents past the cap.
 - That a waiting call is eventually served is tested, not proved.
@@ -61,4 +64,5 @@ by reading the source that every function that settles holds first. Real threads
 - 12-05: the Lean model found a retry that skipped the gate ($1.00 cap, $2.00 spent) and a float rounding at exactly
   $0.05 left; both fixed. Searches made to pass the gate.
 - 12-06: holds and settles for calls at the same time; failed calls charged what they cost.
-- 12-07: a Claude Code reply's length bounded by its budget, after two runaway replies passed a $1.00 cap.
+- 12-07: a Claude Code reply's length bounded by its budget, after two runaway replies passed a $1.00 cap; 12-09,
+  working sessions and the Anthropic API too.

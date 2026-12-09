@@ -1,6 +1,6 @@
 """Cruxes (org.CRUXES_RULE): at the board's pick and at each stay-or-pivot, the decider first writes the questions that
-would change its call, from the side of whoever outside the company could make it fail. Owner 12-06: judgment that
-writes its own checklist, not a checklist to match; the published one that grades it stays out of every prompt."""
+would change its call, from the side of whoever outside the company could make it fail. Judgment that writes its own
+checklist, not a checklist to match; the published one that grades it stays out of every prompt."""
 import json
 import tempfile
 import unittest

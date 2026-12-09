@@ -17,9 +17,12 @@ built startup, or a checked answer to one question, and proves what it claims.
 - **Scripts in a container.** A research agent can compute a number with a Python script over whole datasets, run in
   a Docker container with no network and nothing of this computer, its downloads fetched and saved by Autolab, run
   again on them before an answer rests on its number, and shown beside it. Three adversarial reviews.
-- **Product tests in a container** when Docker is here and a model wrote the code.
-- **Spend.** A cap per lab that nothing passes without your yes; a reply's length bounded by its budget.
-- **Tracekit**, when installed, decides and signs every action; each stage is proved into a bundle in the export.
+- **Product tests in a container** when Docker is here and an API model wrote the code. With Claude Code, the
+  engineer works in a Claude Code session on this computer, as you, after you say yes.
+- **Spend.** A cap per lab that nothing passes without your yes; with Claude Code and the Anthropic API, a reply can
+  write only what the budget left pays for.
+- **Tracekit**, when installed, decides and signs every action of each stage; each stage is proved into a bundle in
+  the export.
 - **Benches.** `autolab spectrum` checks every promise by code in twelve fields; `autolab mmm-bench` runs an
   MMM-style bench.
 - **Interface.** Overview, agents' chats, files as tabs, a terminal in the lab's folder, ask the record, what moved

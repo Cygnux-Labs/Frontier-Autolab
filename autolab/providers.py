@@ -114,16 +114,10 @@ class ClaudeCode:
             return self._run(cmd, prompt, empty, self.timeout, again=True,
                              max_output=self.output_tokens(system + prompt, budget))
 
-    MAX_OUTPUT = 16_000   # the most one reply may write, as the Anthropic API provider asks for
-
     def output_tokens(self, text, budget):
-        """The most tokens a reply may write so the call stays within `budget`: Claude Code checks its budget only
-        between turns, and one runaway reply wrote about 128,000 tokens, $1.29 on a $1.00 cap (12-07, twice). What the
-        budget leaves after the prompt (a token counted per 3 characters, so never fewer than it is), at the model's
-        output price; at least 1,000, at most MAX_OUTPUT."""
-        price_in, price_out, _ = ANTHROPIC_PRICES.get(self.model or "", ANTHROPIC_PRICES["claude-opus-5-5"])
-        left = budget - len(text) / 3 * price_in / 1e6
-        return max(1000, min(self.MAX_OUTPUT, int(left / (price_out / 1e6))))
+        """Claude Code checks its budget only between turns, and one runaway reply wrote about 128,000 tokens, $1.29
+        on a $1.00 cap (12-07, twice): each reply may write only what its budget pays for (reply_tokens)."""
+        return reply_tokens(text, budget, *anthropic_prices(self.model)[:2])
 
     WORK_TOOLS = "Read,Write,Edit,Glob,Grep,Bash"
     WORK_TIMEOUT = 3600
@@ -135,7 +129,8 @@ class ClaudeCode:
         cmd = ["claude", "-p", "--output-format", "json", "--tools", self.WORK_TOOLS, "--allowedTools", self.WORK_TOOLS,
                "--no-session-persistence", "--strict-mcp-config", "--append-system-prompt", system,
                "--max-budget-usd", f"{max(budget, 0.01):.2f}"]
-        return self._run(cmd, task, str(cwd), self.WORK_TIMEOUT, again=False, max_output=self.MAX_OUTPUT)
+        return self._run(cmd, task, str(cwd), self.WORK_TIMEOUT, again=False,
+                         max_output=self.output_tokens(system + task, budget))
 
     def _run(self, cmd, prompt, cwd, timeout, again, max_output):
         """`again`: a call that hangs is tried again, once (12-07: five calls stalled 375-445 s for $0.02 of output
@@ -203,9 +198,26 @@ def _request(url, headers, body=None, timeout=600, secret=None):
         raise ProviderError(scrub(f"could not reach the provider: {e}", secret), again=True) from None
 
 
+MAX_REPLY = 16_000   # the most one reply may write
+
+
+def anthropic_prices(model):
+    """(input, output, cache read) dollars a million tokens; an unknown model at the dearest."""
+    return ANTHROPIC_PRICES.get(model or "") or max(ANTHROPIC_PRICES.values())
+
+
+def reply_tokens(text, budget, price_in, price_out):
+    """The most tokens a reply may write so its call stays within `budget`: what the budget leaves after the prompt
+    (a token counted per 2 bytes of UTF-8, more than any text has, so its cost is never underrated), at the output
+    price; at least 1,000 (below what 1,000 tokens cost, a reply can pass its budget by that much), at most
+    MAX_REPLY."""
+    left = budget - len(text.encode("utf-8")) / 2 * price_in / 1e6
+    return max(1000, min(MAX_REPLY, int(left / (price_out / 1e6))))
+
+
 def anthropic_cost(model, usage):
     """Dollars for one reply, from the tokens it reports and Anthropic's list prices."""
-    p_in, p_out, p_cache = ANTHROPIC_PRICES.get(model) or max(ANTHROPIC_PRICES.values())  # unknown: the dearest
+    p_in, p_out, p_cache = anthropic_prices(model)
     tokens = (usage.get("input_tokens", 0) * p_in + usage.get("output_tokens", 0) * p_out
               + usage.get("cache_read_input_tokens", 0) * p_cache
               + usage.get("cache_creation_input_tokens", 0) * p_in * 1.25) / 1e6
@@ -234,7 +246,8 @@ class AnthropicAPI:
         return out, anthropic_cost(out.get("model") or body["model"], out.get("usage") or {})
 
     def complete(self, system, prompt, budget, context=None):
-        out, cost = self._call({"model": self.model, "max_tokens": 16000, "system": system,
+        out, cost = self._call({"model": self.model, "system": system,
+                                "max_tokens": reply_tokens(system + prompt, budget, *anthropic_prices(self.model)[:2]),
                                 "messages": [{"role": "user", "content": prompt}]})
         return "".join(b.get("text", "") for b in out.get("content") or [] if b.get("type") == "text"), cost
 

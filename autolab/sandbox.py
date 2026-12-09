@@ -301,9 +301,11 @@ TESTS_S = 120
 def run_tests(code_dir, timeout=TESTS_S):
     """A built product's tests in a container like a script's: no network, nothing of this computer mounted (the code
     goes in as a tar stream, links never sent), a read-only system and an unprivileged user, its time and its printed
-    output capped. Returns {"ran", "passed", "output"}, as a run on this computer does (engine._run_tests). 12-09: the
-    last place code a model wrote ran as the person, with their files and network."""
+    output capped, at most two containers at once. Returns {"ran", "passed", "output"}, as a run on this computer does
+    (engine._run_tests)."""
     docker, image = _find_docker(), image_id()
+    if not docker or not image:   # gone since the plan was made (12-09 review: an approval can wait hours)
+        return {"ran": 0, "passed": False, "output": f"The tests did not run: {problem() or 'Docker did not answer'}."}
     root = pathlib.Path(code_dir)
 
     def own(member):   # a symbolic or hard link could be any file of the person's: never sent
@@ -326,22 +328,54 @@ def run_tests(code_dir, timeout=TESTS_S):
                     "--pull", "never", "--network", "none", "--read-only", "--cap-drop", "ALL", "--security-opt",
                     "no-new-privileges", "--user", "65534:65534", "--pids-limit", "128", "--memory",
                     f"{MEMORY_BYTES // 1_000_000}m", "--memory-swap", f"{MEMORY_BYTES // 1_000_000}m", "--cpus", "2",
+                    "--ulimit", f"cpu={CPU_S}", "--ulimit", "nofile=256",
                     "--tmpfs", "/app:rw,size=500m,mode=1777", "--tmpfs", "/tmp:rw,size=64m,mode=1777",
                     "--workdir", "/app", image, "sh", "-c", inner]
-    try:
-        done = subprocess.run(cmd, input=buf.getvalue(), capture_output=True, timeout=timeout + 60)
-    except subprocess.TimeoutExpired:
+    with _running:
+        proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        stopped = []
+
+        def stop(why):
+            if not stopped:
+                stopped.append(why)
+            try:
+                subprocess.run(docker + ["kill", name], capture_output=True, timeout=20)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+            proc.kill()
+
+        def feed():   # tar reads the whole stream before any test runs, so nothing is left unread
+            try:
+                proc.stdin.write(buf.getvalue())
+                proc.stdin.close()
+            except (OSError, ValueError):
+                pass
+        threading.Thread(target=feed, daemon=True).start()
+        timer = threading.Timer(timeout + 30, stop, [f"past {timeout} seconds"])
+        timer.start()
+        # read a chunk at a time and keep the end: a test can write to the container's output directly, past its
+        # own `tail` (12-09 review: 5 MB reached Autolab's memory)
+        kept, total = b"", 0
+        for chunk in iter(lambda: proc.stdout.read(65536), b""):
+            total += len(chunk)
+            kept = (kept + chunk)[-20_000:]
+            if total > MAX_OUTPUT:
+                stop(f"over {MAX_OUTPUT:,} bytes of output")
+                break
+        timer.cancel()
         try:
-            subprocess.run(docker + ["kill", name], capture_output=True, timeout=20)
-        except (OSError, subprocess.TimeoutExpired):
-            pass
-        return {"ran": 0, "passed": False, "output": f"The tests ran past {timeout} seconds and were stopped."}
-    output = (done.stdout + done.stderr).decode("utf-8", "replace")[-4000:]
-    if done.returncode == 137:
+            code = proc.wait(timeout=60)
+        except subprocess.TimeoutExpired:
+            stop("it did not end")
+            code = proc.wait()
+    output = kept.decode("utf-8", "replace")[-4000:]
+    if stopped:
+        return {"ran": 0, "passed": False, "output": output + f"\nThe tests were stopped: {stopped[0]}."}
+    if code == 137:
         output += f"\nThe tests were stopped: past {timeout} seconds or {MEMORY_BYTES // 1_000_000} MB of memory."
     ran = re.search(r"Ran (\d+) tests?", output)
     count = int(ran.group(1)) if ran else 0
-    return {"ran": count, "passed": done.returncode == 0 and count > 0, "output": output}
+    return {"ran": count, "passed": code == 0 and count > 0, "output": output}
 
 
 def run(script, fetch, image=None):

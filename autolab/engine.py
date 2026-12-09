@@ -3542,9 +3542,9 @@ class Engine:
 
     def _test_plan(self, lab, code):
         """(the question asked before a built product's tests run, the run, decided and signed before it starts): on
-        the person's own compute when they set one; in a container when Docker is here and a model wrote the code
-        (12-09: the last place a model's code ran as the person, with their files and network); otherwise on this
-        computer, as the person, which a dry run's own sample code and a machine without Docker still do."""
+        the person's own compute when they set one; in a container when Docker is here and an API model wrote the code
+        (12-09); otherwise on this computer, as the person, which a dry run's own sample code and a machine without
+        Docker still do. A Claude Code engineer's build goes another way (_build_in_session), on this computer."""
         compute, lab_id = lab.get("compute") or "local", lab["id"]
         if compute != "local":
             where = describe(compute)
@@ -3840,7 +3840,7 @@ class Engine:
     def load_bearing(self, task):
         """What a bet's score rests on: the claims its three strongest arguments for cite (the score is the mean of each
         side's best three, so these carry it) and the publishers they come from. A case from one publisher is fragile
-        however many claims it cites (12-07: after a research tool that grades each source by how much rests on it).
+        however many claims it cites (12-07).
         None for a bet the judge has not argued."""
         args = sorted([a for a in ((task.get("judge") or {}).get("arguments") or []) if isinstance(a, dict)
                        and a.get("side") == "for"], key=lambda a: -(a.get("quality") or 0))[:3]

@@ -185,6 +185,22 @@ class ProductTestsTests(unittest.TestCase):
         self.assertEqual((failing["ran"], failing["passed"]), (1, False))
         self.assertIn("FAIL", failing["output"])
 
+    def test_a_products_tests_are_stopped_at_their_output_cap_and_say_when_docker_is_gone(self):
+        """12-09 review: a test wrote 5 MB straight to the container's output (/proc/1/fd/1), past its own tail. Every
+        byte that reaches Autolab, by any route, counts against the cap: here a cap under the 20,000 bytes of tail a
+        flooding test always leaves."""
+        flood = self.code("    def test_flood(self):\n        print('x' * 2_000_000)\n")
+        with mock.patch.object(sandbox, "MAX_OUTPUT", 10_000):
+            out = sandbox.run_tests(flood)
+        self.assertEqual(out["passed"], False)
+        self.assertIn("over 10,000 bytes of output", out["output"])
+        self.assertLessEqual(len(out["output"]), 4_100)
+        with mock.patch.object(sandbox, "_find_docker", return_value=None), \
+                mock.patch.object(sandbox, "problem", return_value="compute needs Docker"):
+            gone = sandbox.run_tests(flood)
+        self.assertEqual((gone["ran"], gone["passed"], gone["output"]),
+                         (0, False, "The tests did not run: compute needs Docker."))
+
     def test_a_models_code_goes_to_the_container_and_a_dry_runs_sample_does_not(self):
         engine = Engine(DB(":memory:"), Bus(), tempfile.mkdtemp())
         lab = {"id": "lab_x", "provider": "anthropic", "compute": "local"}

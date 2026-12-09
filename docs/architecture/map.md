@@ -15,7 +15,7 @@ with proof.** It is not a startup-idea generator and not a SaaS builder (both dr
 Each step kept the one before and added a bigger unit of work, a longer loop, and new engineering problems. The
 right-hand column is what Frontier Autolab takes from it.
 
-| Step | Unit of work | The loop | What it added | Engineering it had to solve | What we take |
+| Step | Unit of work | The loop | What it added | Engineering it had to solve | What Autolab builds on |
 | --- | --- | --- | --- | --- | --- |
 | **Chat** (a model) | One answer | The person reads every reply and asks again | Language, reasoning, knowledge | Nothing persists, nothing is done, nothing is checked | The model as the thinker inside each role, never the source of a fact |
 | **Coding agent** (a harness) | One task in a codebase | Model, tool call, result, model, until done | Tools (read, edit, shell, search), permissions, project memory files, a todo list, context compaction, subagents with their own context, hooks, skills, connectors, checkpoints | Acting safely (permission prompts, sandboxes); staying on track (todo lists); the context limit (compaction, subagents, notes outside the context); memory across sessions (project files); work across many context windows (a setup agent, a progress file, a feature list in JSON the model can't rewrite, git as the checkpoint ¹); self-grading, which rates its own mediocre work highly (a separate, skeptical evaluator ²) | Tools per role; the person's approval for anything outward; notes per role; a separate judge; work checkpointed in the record |
@@ -43,7 +43,7 @@ Each one is new at this scale, or much harder than before. Each names where it i
 | 7 | **An organization that improves itself without rigging its checks** | A system that learns can learn to pass its own tests | Checks kept outside the workspace; a separate evaluator; ablations that turn each part off | Partly done ([long runs](long-runs.md) E1); ablations in the evaluation suite |
 | 8 | **People who must trust it from outside** | Investors, customers and the person need to know what the agents did | A record anyone can check: hashes, provenance of every file, a full export | Record and provenance done; signed record from branch F |
 | 9 | **The person at the right moments, not every turn** | Approving every turn kills a long run; approving nothing is unsafe | Independence levels, approvals only for outward steps and money, notices where the person already is | Done; terminal and notices in the interface next (branch E) |
-| 10 | **Agent code on the person's machine** | Sessions write and run code for hours | A sandbox that sees only the workspace, capped resources, no secrets | A research agent's scripts (12-07) and a built product's tests (12-09) run in a container when Docker is here ([long runs](long-runs.md) F1, F2) |
+| 10 | **Agent code on the person's machine** | Sessions write and run code for hours | A sandbox that sees only the workspace, capped resources, no secrets | A research agent's scripts (12-07) and an API model's product tests (12-09) run in a container when Docker is here; a Claude Code engineer's session runs on this computer, after a yes ([long runs](long-runs.md) F1, F2) |
 
 ## The map of what we are building
 
