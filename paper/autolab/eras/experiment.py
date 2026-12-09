@@ -165,8 +165,7 @@ def run_new(a, raw, eras):
     lab_id = engine.create_lab(MANDATE, world="history", model="dry" if a.dry else f"claude-code:{PLAYER}",
                                target="validate", independence="independent", spend_cap=NEW_CAP_PER_ERA * len(eras),
                                cycles=len(eras), key=f"eras-new-{a.run}-{len(eras)}", briefings=given)
-    if engine._lab(lab_id)["status"] == "stopped":  # paused at a usage limit before this process: try it again now
-        engine.continue_stage(lab_id)
+    bench.continue_if_paused(engine, lab_id)
     bench.wait(engine, lab_id, True, 12 * 3600)
     if bench.through_limits(engine, lab_id, True, 12 * 3600, 0.0) is None:  # continued after each usage-limit reset
         raise SystemExit(f"{lab_id}: the usage limit's wait passed its bound; continue it later")
