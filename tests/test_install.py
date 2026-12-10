@@ -67,34 +67,55 @@ class PackageDataTests(unittest.TestCase):
 
 
 class ReleaseTagTests(unittest.TestCase):
-    """docs/releasing.md's tag command, run with stand-ins for gh and git. On 12-10 main already named 0.2.0 before the
-    release merged, so a check of main's version alone would have tagged the commit before the release."""
+    """docs/releasing.md's tag command, run with stand-ins for gh and git that answer only the exact questions it
+    should ask. On 12-10 main already named 0.2.0 before the release merged, so a check of main's version alone would
+    have tagged the commit before the release."""
+    MERGE = "f6530cc2c88d1f2933f1fdaca4d41182dacd0333"
 
-    def tag(self, merge_commit, same_version=True):
+    def tag(self, merged=True, on_main=True, sets_version=True, parent_has_version=False):
         line = next(l.strip() for l in (ROOT / "docs" / "releasing.md").read_text().splitlines()
                     if "git tag" in l and "git push" in l)
         version = re.search(r"\bV=([^;\s]+);", line).group(1)
-        on_commit = version if same_version else version + ".1"
+        other = version + ".9"
         with tempfile.TemporaryDirectory() as d:
             calls = pathlib.Path(d, "calls")
-            stubs = {"gh": f'echo "{merge_commit}"',
-                     "git": f'echo "$*" >> "{calls}"; [ "$1" != show ] || printf "[metadata]\\nversion = {on_commit}\\n"'}
+            git = "\n".join([
+                f'echo "$*" >> "{calls}"',
+                'case "$*" in',
+                f'  "show {self.MERGE}:setup.cfg") printf "[metadata]\\nversion = {version if sets_version else other}\\n" ;;',
+                f'  "show {self.MERGE}^1:setup.cfg") printf "[metadata]\\nversion = {version if parent_has_version else other}\\n" ;;',
+                f'  "merge-base --is-ancestor {self.MERGE} origin/main") {"true" if on_main else "false"} ;;',
+                '  "fetch origin"|tag*|push*) true ;;',
+                '  *) exit 1 ;;',
+                'esac'])
+            stubs = {"gh": f'echo "{self.MERGE if merged else ""}"', "git": git}
             for name, body in stubs.items():
                 pathlib.Path(d, name).write_text("#!/bin/sh\n" + body + "\n")
                 pathlib.Path(d, name).chmod(0o755)
-            subprocess.run(["/bin/sh", "-c", line], env={"PATH": f"{d}:/usr/bin:/bin"}, check=False)
+            out = subprocess.run(["/bin/sh", "-c", line], env={"PATH": f"{d}:/usr/bin:/bin"}, check=False,
+                                 capture_output=True, text=True).stdout
             made = calls.read_text().splitlines() if calls.exists() else []
-        return version, [c for c in made if c.startswith(("tag", "push"))]
-
-    def test_nothing_is_tagged_before_the_release_is_merged(self):
-        self.assertEqual(self.tag("")[1], [])
+        return version, [c for c in made if c.startswith(("tag", "push"))], out
 
     def test_the_merge_commit_is_tagged_and_pushed(self):
-        version, made = self.tag("f6530cc2c88d1f2933f1fdaca4d41182dacd0333")
-        self.assertEqual(made, [f"tag v{version} f6530cc2c88d1f2933f1fdaca4d41182dacd0333", f"push origin v{version}"])
+        version, made, out = self.tag()
+        self.assertEqual(made, [f"tag v{version} {self.MERGE}", f"push origin v{version}"])
+        self.assertEqual(out, "")
+
+    def test_nothing_is_tagged_before_the_release_is_merged(self):
+        _, made, out = self.tag(merged=False)
+        self.assertEqual(made, [])
+        self.assertIn("No tag pushed", out)
+
+    def test_a_merge_commit_not_on_main_is_not_tagged(self):
+        self.assertEqual(self.tag(on_main=False)[1], [])
 
     def test_a_merge_commit_with_another_version_is_not_tagged(self):
-        self.assertEqual(self.tag("f6530cc2c88d1f2933f1fdaca4d41182dacd0333", same_version=False)[1], [])
+        self.assertEqual(self.tag(sets_version=False)[1], [])
+
+    def test_an_earlier_pull_request_with_the_same_version_is_not_tagged(self):
+        """A wrong P: its merge commit is on main and names the version, but didn't set it."""
+        self.assertEqual(self.tag(parent_has_version=True)[1], [])
 
 
 if __name__ == "__main__":
