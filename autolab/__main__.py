@@ -127,7 +127,7 @@ def main():
         from .store import data_home
         data = pathlib.Path(a.data) if a.data else data_home()
         data.mkdir(parents=True, exist_ok=True)
-        engine = Engine(DB(str(data / "autolab.db")), Bus(), str(data))
+        engine = Engine(DB(str(data / "autolab.db")), Bus(), str(data), take_over=False)  # the app may be running
         lab = engine.create_lab(a.question, model=a.model, target="question", independence="independent", cycles=1,
                                 spend_cap=a.budget)
         bench.wait(engine, lab, True, a.seconds)  # answers "raise the cap?" with no, as the bench does

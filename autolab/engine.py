@@ -550,7 +550,10 @@ def short(value, limit=600):
 
 
 class Engine:
-    def __init__(self, db, bus, data_dir, providers=None, live_web=None, mock_delay=0.0):
+    def __init__(self, db, bus, data_dir, providers=None, live_web=None, mock_delay=0.0, take_over=True):
+        """take_over: this engine is the app (`autolab serve`, one per data folder), so it resumes or stops the labs
+        that were running when the app last stopped, and continues paused stages. `autolab ask` passes False: it runs
+        only its own question, beside an app that may be running the other labs."""
         self.db, self.bus, self.data = db, bus, pathlib.Path(data_dir)
         self.keys = KeyStore(self.data)
         self.mock_delay = mock_delay
@@ -568,7 +571,11 @@ class Engine:
         self.final_turn = {}  # task id -> whether its agent's current turn is its last (_answer)
         self._replays = {}    # a computed claim's (script, replies, image, number) -> whether its re-run held
         self.continue_lock = threading.Lock()  # one continue_stage at a time: the watcher, the bench and the person
-        for lab in self.db.all("SELECT * FROM labs WHERE status IN ('running', 'needs_input', 'stopping')"):
+        if not take_over:
+            return
+        # a question lab is run by the command that asked it, which may still be running
+        for lab in self.db.all("SELECT * FROM labs WHERE status IN ('running', 'needs_input', 'stopping') "
+                               "AND target != 'question'"):
             job = lab.get("resume") or {}
             looping = job.get("resumes", 0) >= MAX_RESUMES  # the app keeps dying in this stage: don't start it again
             if lab["status"] != "stopping" and job.get("stage") in RESUMABLE and lab.get("run") and not looping:
@@ -672,7 +679,8 @@ class Engine:
 
     def labs(self):
         out = []
-        for lab in self.db.all("SELECT * FROM labs ORDER BY created DESC"):
+        # the page has no view of a question lab yet: `autolab ask` prints its answer in the terminal
+        for lab in self.db.all("SELECT * FROM labs WHERE target != 'question' ORDER BY created DESC"):
             best = self.db.one("SELECT MAX(score) AS s FROM tasks WHERE lab_id = ?", lab["id"])["s"]
             cycles = self.db.all("SELECT * FROM cycles WHERE lab_id = ? ORDER BY k", lab["id"])
             stages = self._stages(lab, cycles)

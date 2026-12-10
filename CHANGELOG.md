@@ -2,10 +2,17 @@
 
 ## 0.2.1
 
-- **One copy of the app per data folder.** A second `autolab serve` on the same labs used to resume or stop the labs
+- **A lab is run by one copy of the app.** A second `autolab serve` on the same labs used to resume or stop the labs
   the first was running before it even tried its port, and with another port it ran them a second time, each copy
-  keeping its own count of the money in flight. Now it stops at once and says where the first one runs. A port
-  another program holds stops it before it touches a lab, with the port to try instead.
+  keeping its own count of the money in flight. Now it stops at once and says where the first one runs. A port held
+  by an older Frontier Autolab is named as such; one held by another program stops it before it touches a lab, with
+  the port to try instead.
+- **`autolab ask` leaves the app's labs alone.** It built an engine that resumed or stopped every lab the app was
+  running on the same folder; now it runs only its own question, and the app leaves a question lab to the command
+  that asked it.
+- **The app's lab list works after `autolab ask`.** A question lab made the list fail (404), so following the install
+  guide (a free question, then the app) left an empty, broken lab list. The page has no view of a question lab yet:
+  its answer stays in the terminal.
 - **`autolab serve` says where it runs:** its first line gives the address and its process id, and reaches a log file
   at once (it used to stay in a buffer). The agent install guide goes by that line, not by whatever answers on the
   port, and stops the app by that process id.

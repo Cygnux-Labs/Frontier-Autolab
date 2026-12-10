@@ -17,10 +17,21 @@ class QuestionTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
+        self.tmp = tmp.name
         self.engine = Engine(DB(f"{tmp.name}/t.db"), Bus(), tmp.name)
         self.lab = self.engine.create_lab(QUESTION, model="dry", target="question", independence="independent",
                                           cycles=1, spend_cap=2.0)
         self.assertEqual(drive(self.engine, self.lab, []), "finished")
+
+    def test_the_app_s_lab_list_leaves_a_question_lab_out(self):
+        """A question lab broke the app's whole list (`_stages` had no stages for it): after `autolab ask`, as the
+        install guide has it, the page's GET /api/labs answered 404."""
+        self.assertEqual(self.engine.labs(), [])
+
+    def test_the_app_leaves_a_running_question_lab_to_the_command_that_asked_it(self):
+        self.engine._set_lab(self.lab, status="running")
+        Engine(DB(f"{self.tmp}/t.db"), Bus(), self.tmp)  # the app starting while `autolab ask` runs
+        self.assertEqual(self.engine._lab(self.lab)["status"], "running")
 
     def test_a_question_gets_an_answer_whose_number_code_read_from_a_claim(self):
         r = self.engine.question_result(self.lab)
@@ -239,6 +250,26 @@ class AskCommandTests(unittest.TestCase):
         out = json.loads(done.stdout)
         self.assertEqual((out["status"], out["question"]), ("completed", QUESTION))
         self.assertIsNotNone(out["value"])
+
+    def test_an_ask_leaves_the_labs_an_app_is_running_alone(self):
+        """`autolab ask` built an engine that resumed or stopped every lab the app was running on the same folder."""
+        import os
+        import subprocess
+        import sys
+        with tempfile.TemporaryDirectory() as tmp:
+            app = Engine(DB(f"{tmp}/autolab.db"), Bus(), tmp)
+            lab = app.create_lab("a market for dental clinics", model="dry", world="sim", target="research",
+                                 independence="independent", cycles=1, spend_cap=2.0)
+            self.assertEqual(drive(app, lab, []), "finished")
+            app._set_lab(lab, status="running")  # as if the app were running it now
+            done = subprocess.run([sys.executable, "-W", "ignore", "-m", "autolab", "ask", QUESTION, "--data", tmp,
+                                   "--seconds", "120"], capture_output=True, text=True, timeout=180,
+                                  cwd=pathlib.Path(__file__).resolve().parents[1],
+                                  env={**os.environ, "AUTOLAB_TRACEKIT": "0", "AUTOLAB_AUTO_CONTINUE": "0"})
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertEqual(app._lab(lab)["status"], "running")
+            Engine(DB(f"{tmp}/autolab.db"), Bus(), tmp)  # the check can see a take-over: the app restarting does
+            self.assertEqual(app._lab(lab)["status"], "stopped")
 
 
 if __name__ == "__main__":

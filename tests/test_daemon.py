@@ -1,5 +1,6 @@
-import fcntl
+import errno
 import http.client
+import http.server
 import io
 import json
 import os
@@ -17,6 +18,11 @@ from unittest import mock
 from autolab import daemon
 from autolab.daemon import make_server
 from autolab.providers import ProviderError
+
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None
 
 
 class DaemonTests(unittest.TestCase):
@@ -199,6 +205,7 @@ class DaemonTests(unittest.TestCase):
         self.assertTrue(reset["devrel"]["enabled"])
 
 
+@unittest.skipIf(fcntl is None, "no fcntl on Windows: one copy per folder isn't enforced there")
 class ServeOnceTests(unittest.TestCase):
     """`autolab serve`: one copy per data folder, the port taken before any lab is touched, and a first line that says
     where it runs. An agent following docs/agent-install.md read 200 from another program on the port while its own
@@ -212,17 +219,66 @@ class ServeOnceTests(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
 
-    def test_a_second_copy_on_the_same_data_stops_before_the_labs(self):
-        with open(self.data / "serve.lock", "a+") as held:
-            fcntl.flock(held.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-            held.write("http://127.0.0.1:7341 (pid 4242)\n")
-            held.flush()
-            with mock.patch("autolab.daemon.make_server", side_effect=AssertionError("started a second copy")) as made, \
-                    self.assertRaises(SystemExit) as stop:
-                daemon.serve(port=0)
+    def refused(self, port=0):
+        """serve() stopped before it built a server; its message."""
+        with mock.patch("autolab.daemon.make_server", side_effect=AssertionError("started a second copy")) as made, \
+                self.assertRaises(SystemExit) as stop:
+            daemon.serve(port=port)
         made.assert_not_called()
-        self.assertIn("already running", str(stop.exception))
-        self.assertIn("http://127.0.0.1:7341 (pid 4242)", str(stop.exception))
+        return str(stop.exception)
+
+    def test_a_second_copy_on_the_same_data_stops_before_the_labs(self):
+        folder = os.open(self.data, os.O_RDONLY)
+        self.addCleanup(os.close, folder)
+        fcntl.flock(folder, fcntl.LOCK_EX | fcntl.LOCK_NB)  # the first copy
+        (self.data / "serving.txt").write_text("http://127.0.0.1:7341 (pid 4242)\n")
+        said = self.refused()
+        self.assertIn("already running", said)
+        self.assertIn("http://127.0.0.1:7341 (pid 4242)", said)
+        (self.data / "serving.txt").unlink()  # removing the note lifts nothing: the lock is on the folder
+        self.assertIn("already running", self.refused())
+
+    def test_a_copy_that_ended_leaves_no_address_for_the_next(self):
+        (self.data / "serving.txt").write_text("http://127.0.0.1:7341 (pid 4242)\n")  # left by a copy that ended
+        seen = []
+
+        def starting(*args, **kwargs):  # what a second copy would read while this one starts
+            seen.append((self.data / "serving.txt").read_text())
+            raise KeyboardInterrupt
+        with mock.patch("autolab.daemon.make_server", side_effect=starting), self.assertRaises(KeyboardInterrupt):
+            daemon.serve(port=0)
+        self.assertEqual(seen, [""])
+
+    def test_a_folder_that_can_t_be_locked_still_starts(self):
+        """Only "another copy holds it" refuses; a filesystem without locks (ENOTSUP) runs as before."""
+        with mock.patch("autolab.daemon.fcntl.flock", side_effect=OSError(errno.ENOTSUP, "not supported")), \
+                mock.patch("autolab.daemon.make_server", side_effect=KeyboardInterrupt) as made:
+            with self.assertRaises(KeyboardInterrupt):
+                daemon.serve(port=0)
+        made.assert_called_once()
+
+    def test_an_older_copy_on_the_port_is_named_not_joined(self):
+        """Frontier Autolab before 0.2.1 took no lock: told "another program", an agent would start a second copy on
+        the next port, on the same labs."""
+        page = b"<!doctype html><html><head><title>Frontier Autolab</title></head></html>"
+
+        class Old(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(page)
+
+            def log_message(self, *args):
+                pass
+        old = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Old)
+        threading.Thread(target=old.serve_forever, daemon=True).start()
+        self.addCleanup(old.server_close)
+        self.addCleanup(old.shutdown)
+        port = old.server_address[1]
+        with mock.patch("autolab.daemon.Engine") as engine, self.assertRaises(SystemExit) as stop:
+            daemon.serve(port=port)
+        engine.assert_not_called()
+        self.assertIn(f"Frontier Autolab is already running at http://127.0.0.1:{port}", str(stop.exception))
 
     def test_a_port_another_program_holds_stops_before_the_labs(self):
         other = socket.socket()

@@ -56,18 +56,18 @@ Start it so it keeps running after your step ends: with your own background-run 
 
 ```sh
 mkdir -p ~/.autolab
-nohup ~/.autolab-env/bin/autolab serve > ~/.autolab/serve.log 2>&1 &   # this computer only
+nohup ~/.autolab-env/bin/autolab serve < /dev/null > ~/.autolab/serve.log 2>&1 &   # this computer only
 ```
 
-After a few seconds, read the first line it printed (your tool's output, or `~/.autolab/serve.log`). Go by that line
-only: another program may answer on the port.
+After a few seconds, read the line it printed that starts with `Frontier Autolab` or `Port` (your tool's output, or
+`~/.autolab/serve.log`). Go by that line only: another program may answer on the port.
 
 - `Frontier Autolab on http://127.0.0.1:7341 (pid N); ...`: it runs. Tell the person to open that address (or open it
   for them if they ask), and how to stop it: `kill N`.
-- `Frontier Autolab is already running on ...: http://127.0.0.1:7341 (pid N). ...`: the person already has it
-  running. Use that address and start nothing else.
-- `Port 7341 is in use by another program. ...`: start it again with `--port 7342` and read its first line again.
-- Anything else: show the person the last lines and stop.
+- `Frontier Autolab is already running ...`: the person already has it running. Use the address the line gives and
+  start nothing else.
+- `Port 7341 is in use by another program. ...`: start it again with `--port 7342` and read that line again.
+- No such line: show the person the last lines and stop.
 
 ## 5. Show the person how to use it
 

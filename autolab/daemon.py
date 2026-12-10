@@ -47,6 +47,7 @@ import os
 import pathlib
 import re
 import time
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
@@ -324,16 +325,33 @@ def make_server(port=7341, store=None, engine=None, data_dir=None, mock_delay=0.
     return server
 
 
-def _hold(lock):
-    """Takes the data folder's lock for as long as this process lives; False when another process holds it. The kernel
-    holds it, so it ends with the process however that ends, and no file says who is running."""
+def _hold(folder):
+    """Takes the lock on the data folder itself for as long as `folder` (its descriptor) is open: False when another
+    copy holds it. The kernel holds it, so it ends with the process however that ends, and removing or replacing a file
+    can't lift it."""
     if fcntl is None:  # lean: no fcntl on Windows, so one copy per folder isn't enforced there; Windows is not yet tested
         return True
     try:
-        fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-        return True
-    except OSError:
-        return False
+        fcntl.flock(folder, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError as e:
+        if e.errno in (errno.EWOULDBLOCK, errno.EAGAIN, errno.EACCES):
+            return False
+        # lean: a filesystem that can't lock (some network drives) runs unguarded, as every copy did before 0.2.1
+    return True
+
+
+def _port_taken(port):
+    """What to say when another program holds the port. An older Frontier Autolab, which took no lock, is used or
+    stopped, never joined by a second copy on another port."""
+    try:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # this computer, never a proxy
+        with opener.open(f"http://127.0.0.1:{port}/", timeout=2) as reply:
+            page = reply.read(4096)
+    except (OSError, ValueError):
+        page = b""
+    if b"<title>Frontier Autolab</title>" in page:
+        return f"Frontier Autolab is already running at http://127.0.0.1:{port}. Open that address, or stop it first."
+    return f"Port {port} is in use by another program. Start with --port {port + 1}, or another free port."
 
 
 def serve(port=7341):
@@ -341,23 +359,22 @@ def serve(port=7341):
     count of the money in flight. Its first line says where it runs, or why it doesn't."""
     data = data_home()
     data.mkdir(parents=True, exist_ok=True)
-    with open(data / "serve.lock", "a+") as lock:
-        if not _hold(lock):
-            lock.seek(0)
-            where = lock.read().strip() or "its address isn't written yet"
+    note = data / "serving.txt"  # where the running copy is, for a second one to say; the lock is on the folder
+    folder = os.open(data, os.O_RDONLY) if fcntl else None
+    try:
+        if not _hold(folder):
+            where = (note.read_text().strip() if note.is_file() else "") or "its address isn't written yet"
             raise SystemExit(f"Frontier Autolab is already running on {data}: {where}. Open that address, or stop "
                              "that copy before starting another.")
+        note.write_text("")  # a copy that ended left its address here
         try:
             server = make_server(port, data_dir=data, mock_delay=0.4)  # a dry run paced so a person can watch it work
         except OSError as e:
             if e.errno != errno.EADDRINUSE:
                 raise
-            raise SystemExit(f"Port {port} is in use by another program. Start with --port {port + 1}, or another "
-                             "free port.") from None
+            raise SystemExit(_port_taken(port)) from None
         where = f"http://127.0.0.1:{server.server_address[1]} (pid {os.getpid()})"
-        lock.truncate(0)
-        lock.write(where + "\n")
-        lock.flush()
+        note.write_text(where + "\n")
         print(f"Frontier Autolab on {where}; Ctrl+C to stop", flush=True)  # flushed: a log file is read while it runs
         try:
             server.serve_forever()
@@ -365,3 +382,6 @@ def serve(port=7341):
             pass
         finally:
             server.server_close()
+    finally:
+        if folder is not None:
+            os.close(folder)
