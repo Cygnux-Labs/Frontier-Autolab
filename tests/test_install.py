@@ -4,6 +4,9 @@ import configparser
 import fnmatch
 import os
 import pathlib
+import re
+import subprocess
+import tempfile
 import unittest
 from unittest import mock
 
@@ -61,6 +64,37 @@ class PackageDataTests(unittest.TestCase):
                      and any(line.lstrip().startswith(("import harness", "from harness"))
                              for line in f.read_text().splitlines())]
         self.assertEqual(offenders, [])
+
+
+class ReleaseTagTests(unittest.TestCase):
+    """docs/releasing.md's tag command, run with stand-ins for gh and git. On 12-10 main already named 0.2.0 before the
+    release merged, so a check of main's version alone would have tagged the commit before the release."""
+
+    def tag(self, merge_commit, same_version=True):
+        line = next(l.strip() for l in (ROOT / "docs" / "releasing.md").read_text().splitlines()
+                    if "git tag" in l and "git push" in l)
+        version = re.search(r"\bV=([^;\s]+);", line).group(1)
+        on_commit = version if same_version else version + ".1"
+        with tempfile.TemporaryDirectory() as d:
+            calls = pathlib.Path(d, "calls")
+            stubs = {"gh": f'echo "{merge_commit}"',
+                     "git": f'echo "$*" >> "{calls}"; [ "$1" != show ] || printf "[metadata]\\nversion = {on_commit}\\n"'}
+            for name, body in stubs.items():
+                pathlib.Path(d, name).write_text("#!/bin/sh\n" + body + "\n")
+                pathlib.Path(d, name).chmod(0o755)
+            subprocess.run(["/bin/sh", "-c", line], env={"PATH": f"{d}:/usr/bin:/bin"}, check=False)
+            made = calls.read_text().splitlines() if calls.exists() else []
+        return version, [c for c in made if c.startswith(("tag", "push"))]
+
+    def test_nothing_is_tagged_before_the_release_is_merged(self):
+        self.assertEqual(self.tag("")[1], [])
+
+    def test_the_merge_commit_is_tagged_and_pushed(self):
+        version, made = self.tag("f6530cc2c88d1f2933f1fdaca4d41182dacd0333")
+        self.assertEqual(made, [f"tag v{version} f6530cc2c88d1f2933f1fdaca4d41182dacd0333", f"push origin v{version}"])
+
+    def test_a_merge_commit_with_another_version_is_not_tagged(self):
+        self.assertEqual(self.tag("f6530cc2c88d1f2933f1fdaca4d41182dacd0333", same_version=False)[1], [])
 
 
 if __name__ == "__main__":

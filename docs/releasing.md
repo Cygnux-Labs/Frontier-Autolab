@@ -39,10 +39,11 @@ not reserve the name, so publish soon after adding it.
 
 1. On a branch: the new version in `setup.cfg` and `CITATION.cff`, and a `CHANGELOG.md` section with the same version
    listing what changed. Open a pull request and merge it on green CI.
-2. Tag main, only if main's version is the one you mean:
+2. Tag the release pull request's merge commit. `P` is that pull request's number and `V` its version; the command
+   does nothing until the pull request is merged, and checks the commit is on main and carries that version:
 
    ```sh
-   V=0.2.0; git fetch origin && git show origin/main:setup.cfg | grep -qx "version = $V" && git tag "v$V" origin/main && git push origin "v$V"
+   P=11; V=0.2.0; M=$(gh pr view "$P" --repo Cygnux-Labs/Frontier-Autolab --json state,mergeCommit --jq 'select(.state=="MERGED") | .mergeCommit.oid'); [ -n "$M" ] && git fetch origin && git merge-base --is-ancestor "$M" origin/main && git show "$M:setup.cfg" | grep -qx "version = $V" && git tag "v$V" "$M" && git push origin "v$V"
    ```
 
 3. Watch the run (`gh run watch`). A failed test, a tag that doesn't match, or a package that doesn't install and run
