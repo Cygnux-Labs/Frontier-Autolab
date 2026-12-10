@@ -27,7 +27,7 @@ appears in the repository's settings after the first release run; limit it to ta
 2. Tag main, only if main's version is the one you mean:
 
    ```sh
-   V=0.2.1; git fetch origin && git show origin/main:setup.cfg | grep -qx "version = $V" && git tag "v$V" origin/main && git push origin "v$V"
+   V=0.2.0; git fetch origin && git show origin/main:setup.cfg | grep -qx "version = $V" && git tag "v$V" origin/main && git push origin "v$V"
    ```
 
 3. Watch the run (`gh run watch`). A failed test, a tag that doesn't match, or a package that doesn't install and run
