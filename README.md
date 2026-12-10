@@ -135,7 +135,7 @@ through the lab's record and files. How it is built, what must always hold and h
 
 ## Status
 
-0.2.0 is the first release of the app. Everything above runs and is tested (426 tests on macOS, and on Linux in CI on
+0.2.0 is the first release of the app. Everything above runs and is tested (427 tests on macOS, and on Linux in CI on
 every change). Not proven yet: whether the board's picks are good businesses (sealed forecasts are scored in 2027),
 real weeks with real customers, and Windows. What has not been run for real, and how to test it:
 [docs/not-yet-tested.md](docs/not-yet-tested.md).

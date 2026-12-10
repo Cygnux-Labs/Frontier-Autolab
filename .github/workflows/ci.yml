@@ -75,7 +75,7 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    environment: pypi   # limited to tags v* in the repository's settings (docs/releasing.md)
+    environment: pypi   # tags v* only, and the maintainer approves each run (docs/releasing.md)
     permissions:
       id-token: write
     steps:
