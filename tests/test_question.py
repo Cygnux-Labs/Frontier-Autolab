@@ -49,6 +49,41 @@ class QuestionTests(unittest.TestCase):
         self.assertEqual(drive(beside, lab, []), "finished")
 
     @unittest.skipIf(store.fcntl is None, "no fcntl on Windows: labs aren't locked there")
+    def test_an_app_starting_before_the_ask_s_lab_runs_leaves_it(self):
+        """The lock is taken before the row says the lab runs: an app starting between the row and the lab's first
+        step would otherwise take it over."""
+        beside = Engine(DB(f"{self.tmp}/t.db"), Bus(), self.tmp, take_over=False)
+        apps = []
+        with mock.patch.object(beside, "_launch", side_effect=lambda lab_id, stage: apps.append(
+                Engine(DB(f"{self.tmp}/t.db"), Bus(), self.tmp))):
+            lab = beside.create_lab(QUESTION, model="dry", target="question", independence="independent", cycles=1,
+                                    spend_cap=2.0)
+        self.assertEqual(beside._lab(lab)["status"], "running")
+        self.assertFalse([e for e in beside.db.all("SELECT body FROM timeline WHERE lab_id = ?", lab)
+                          if e["body"].get("title") in ("Resumed after a restart", "Lab stopped")])
+        self.assertEqual(apps[0].threads, {})
+
+    def test_the_app_leaves_a_lab_its_command_finished_as_the_app_started(self):
+        """The app read the running labs, then each lock: an ask that finished and let go in between left a stale row,
+        and the app ran the finished lab again."""
+        self.mid_run()
+
+        def let_go(app, lab_id):  # the ask finishes the lab and ends just as the app checks its lock
+            self.engine._set_lab(lab_id, status="review")
+            return False
+        with mock.patch.object(Engine, "_run_elsewhere", autospec=True, side_effect=let_go):
+            Engine(DB(f"{self.tmp}/t.db"), Bus(), self.tmp)
+        self.assertEqual(self.engine._lab(self.lab)["status"], "review")
+        self.assertFalse(self.resumed())
+
+    @unittest.skipIf(store.fcntl is None, "no fcntl on Windows: labs aren't locked there")
+    def test_a_lab_folder_that_can_t_be_opened_is_held_by_no_one(self):
+        """The app started by checking each running lab's folder: one it couldn't open (permissions, or removed
+        meanwhile) stopped the app from starting."""
+        with mock.patch("autolab.store.os.open", side_effect=PermissionError(13, "Permission denied")):
+            self.assertFalse(held_elsewhere(pathlib.Path(self.tmp) / "labs" / self.lab))
+
+    @unittest.skipIf(store.fcntl is None, "no fcntl on Windows: labs aren't locked there")
     def test_the_app_leaves_a_lab_alone_while_the_command_running_it_lives(self):
         self.mid_run()
         held = hold_folder(pathlib.Path(self.tmp) / "labs" / self.lab)  # the `autolab ask` running it

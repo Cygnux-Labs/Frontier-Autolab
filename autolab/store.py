@@ -50,10 +50,14 @@ def hold_folder(path):
 
 
 def held_elsewhere(path):
-    """Whether another process holds the folder's lock (`hold_folder`); a quick try, let go at once."""
+    """Whether another process holds the folder's lock (`hold_folder`); a quick try, let go at once. A folder that
+    can't be opened (its permissions, or removed meanwhile) is held by no one: the app must still start."""
     if fcntl is None or not pathlib.Path(path).is_dir():
         return False
-    fd = hold_folder(path)
+    try:
+        fd = hold_folder(path)
+    except OSError:
+        return False
     if fd is None:
         return True
     os.close(fd)

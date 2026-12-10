@@ -579,6 +579,9 @@ class Engine:
         for lab in self.db.all("SELECT * FROM labs WHERE status IN ('running', 'needs_input', 'stopping')"):
             if self._run_elsewhere(lab["id"]):
                 continue
+            lab = self._lab(lab["id"])  # read again: a command that just let go of it may have finished it
+            if lab["status"] not in ("running", "needs_input", "stopping"):
+                continue
             job = lab.get("resume") or {}
             looping = job.get("resumes", 0) >= MAX_RESUMES  # the app keeps dying in this stage: don't start it again
             if lab["status"] != "stopping" and job.get("stage") in RESUMABLE and lab.get("run") and not looping:
@@ -1863,8 +1866,8 @@ class Engine:
         self._launch(lab_id, stage)
 
     def _own(self, lab_id):
-        """An engine beside the app (take_over=False) holds the lab's folder lock from before its row says it runs until
-        the process ends, so the app neither takes it over nor continues it meanwhile."""
+        """An engine beside the app (take_over=False) holds the lab's folder lock from before its row says it runs
+        (create_lab) until the process ends, so the app neither takes it over nor continues it meanwhile."""
         if not self.take_over and lab_id not in self.owned:
             folder = self.data / "labs" / lab_id
             folder.mkdir(parents=True, exist_ok=True)
@@ -1875,7 +1878,6 @@ class Engine:
         return held_elsewhere(self.data / "labs" / lab_id)
 
     def _launch(self, lab_id, stage):
-        self._own(lab_id)
         thread = threading.Thread(target=self._job, args=(lab_id, stage), daemon=True, name=f"{stage}-{lab_id}")
         self.threads[lab_id] = thread
         thread.start()

@@ -10,7 +10,8 @@
 - **`autolab ask` leaves the app's labs alone.** It built an engine that resumed or stopped every lab the app was
   running on the same folder; now it runs only its own question, and holds that lab's lock while it runs, so the app
   (starting, or continuing a stage after a usage limit) leaves the lab to it. A lab nobody holds, such as an ask that
-  was killed, is resumed like any other.
+  was killed, is resumed like any other; a question an ask left paused at a usage limit is then finished by the app
+  within its budget, and its answer is in the lab's folder (the page doesn't list questions yet).
 - **The app's lab list works after `autolab ask`.** A question lab made the list fail (404), so following the install
   guide (a free question, then the app) left an empty, broken lab list. The page has no view of a question lab yet:
   its answer stays in the terminal.
