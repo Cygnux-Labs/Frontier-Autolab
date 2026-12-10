@@ -42,6 +42,7 @@ only JSON bodies on POST, so a web page elsewhere can neither read the lab nor a
 """
 
 import errno
+import http.client
 import json
 import os
 import pathlib
@@ -51,17 +52,12 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
-try:
-    import fcntl
-except ImportError:  # Windows
-    fcntl = None
-
 from . import compute, org
 from .db import DB, Bus
 from .engine import Engine
 from .keys import CATALOG, is_local
 from .providers import ProviderError, list_models
-from .store import ROOT, Store, data_home
+from .store import ROOT, Store, data_home, hold_folder
 
 UI = pathlib.Path(__file__).resolve().parent / "ui"
 STATIC = {
@@ -325,21 +321,6 @@ def make_server(port=7341, store=None, engine=None, data_dir=None, mock_delay=0.
     return server
 
 
-def _hold(folder):
-    """Takes the lock on the data folder itself for as long as `folder` (its descriptor) is open: False when another
-    copy holds it. The kernel holds it, so it ends with the process however that ends, and removing or replacing a file
-    can't lift it."""
-    if fcntl is None:  # lean: no fcntl on Windows, so one copy per folder isn't enforced there; Windows is not yet tested
-        return True
-    try:
-        fcntl.flock(folder, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError as e:
-        if e.errno in (errno.EWOULDBLOCK, errno.EAGAIN, errno.EACCES):
-            return False
-        # lean: a filesystem that can't lock (some network drives) runs unguarded, as every copy did before 0.2.1
-    return True
-
-
 def _port_taken(port):
     """What to say when another program holds the port. An older Frontier Autolab, which took no lock, is used or
     stopped, never joined by a second copy on another port."""
@@ -347,7 +328,7 @@ def _port_taken(port):
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # this computer, never a proxy
         with opener.open(f"http://127.0.0.1:{port}/", timeout=2) as reply:
             page = reply.read(4096)
-    except (OSError, ValueError):
+    except (OSError, ValueError, http.client.HTTPException):  # not a web server at all: an SSH banner, say
         page = b""
     if b"<title>Frontier Autolab</title>" in page:
         return f"Frontier Autolab is already running at http://127.0.0.1:{port}. Open that address, or stop it first."
@@ -360,12 +341,12 @@ def serve(port=7341):
     data = data_home()
     data.mkdir(parents=True, exist_ok=True)
     note = data / "serving.txt"  # where the running copy is, for a second one to say; the lock is on the folder
-    folder = os.open(data, os.O_RDONLY) if fcntl else None
+    folder = hold_folder(data)
+    if folder is None:
+        where = (note.read_text().strip() if note.is_file() else "") or "its address isn't written yet"
+        raise SystemExit(f"Frontier Autolab is already running on {data}: {where}. Open that address, or stop that "
+                         "copy before starting another.")
     try:
-        if not _hold(folder):
-            where = (note.read_text().strip() if note.is_file() else "") or "its address isn't written yet"
-            raise SystemExit(f"Frontier Autolab is already running on {data}: {where}. Open that address, or stop "
-                             "that copy before starting another.")
         note.write_text("")  # a copy that ended left its address here
         try:
             server = make_server(port, data_dir=data, mock_delay=0.4)  # a dry run paced so a person can watch it work
@@ -383,5 +364,5 @@ def serve(port=7341):
         finally:
             server.server_close()
     finally:
-        if folder is not None:
+        if folder >= 0:
             os.close(folder)

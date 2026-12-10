@@ -251,7 +251,7 @@ class ServeOnceTests(unittest.TestCase):
 
     def test_a_folder_that_can_t_be_locked_still_starts(self):
         """Only "another copy holds it" refuses; a filesystem without locks (ENOTSUP) runs as before."""
-        with mock.patch("autolab.daemon.fcntl.flock", side_effect=OSError(errno.ENOTSUP, "not supported")), \
+        with mock.patch("autolab.store.fcntl.flock", side_effect=OSError(errno.ENOTSUP, "not supported")), \
                 mock.patch("autolab.daemon.make_server", side_effect=KeyboardInterrupt) as made:
             with self.assertRaises(KeyboardInterrupt):
                 daemon.serve(port=0)
@@ -279,6 +279,24 @@ class ServeOnceTests(unittest.TestCase):
             daemon.serve(port=port)
         engine.assert_not_called()
         self.assertIn(f"Frontier Autolab is already running at http://127.0.0.1:{port}", str(stop.exception))
+
+    def test_a_program_that_doesn_t_speak_http_on_the_port_is_another_program(self):
+        """An SSH banner on the port crashed serve (BadStatusLine) instead of naming the port."""
+        other = socket.socket()
+        self.addCleanup(other.close)
+        other.bind(("127.0.0.1", 0))
+        other.listen()
+        port = other.getsockname()[1]
+
+        def banner():
+            conn, _ = other.accept()
+            conn.sendall(b"SSH-2.0-OpenSSH_9.6\r\n")
+            conn.close()
+        threading.Thread(target=banner, daemon=True).start()
+        with mock.patch("autolab.daemon.Engine") as engine, self.assertRaises(SystemExit) as stop:
+            daemon.serve(port=port)
+        engine.assert_not_called()
+        self.assertIn(f"Port {port} is in use by another program", str(stop.exception))
 
     def test_a_port_another_program_holds_stops_before_the_labs(self):
         other = socket.socket()
