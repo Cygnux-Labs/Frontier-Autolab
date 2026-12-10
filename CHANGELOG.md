@@ -1,15 +1,21 @@
 # Changelog
 
-## Unreleased
+## 0.2.1
 
-- **Fixed:** a dry run started from a New lab quick start named its lab and bets after the quick start's own words
-  ("a tool for worth building bookkeeping clinics"); they now name the goal.
-- The README opens on a GIF of a dry run, start to finish.
-
-## Unreleased
-
+- **On PyPI:** `pip install frontier-autolab`. Each release is tested, built, installed in a clean environment and run
+  before it is published, with no stored token ([docs/releasing.md](docs/releasing.md)).
 - **Install in one line:** paste one sentence into a coding agent and it installs Frontier Autolab, checks it on the
   free offline model and starts it, following [docs/agent-install.md](docs/agent-install.md).
+- **Fixed:** a number written "3.8mn" or "2bn" was read as 3.8 or 2, so a report that cited it correctly as "3.8M" was
+  flagged. Lower-case "mn" and "bn" now scale; "55401 MN" stays a plain number.
+- **Fixed:** a bench run that found its lab paused at a usage limit waited for the reset time the old message named.
+  It now tries again at once, and once more before a stated reset, which can be late.
+- **Fixed:** a dry run started from a New lab quick start named its lab and bets after the quick start's own words
+  ("a tool for worth building bookkeeping clinics"); they now name the goal.
+- A history lab's decision report lists what the board kills and what it keeps.
+- A history lab can be given its world briefings when it is created, so an experiment gives every system it compares
+  the same world ([the era test](paper/autolab/results/eras/README.md)).
+- The README opens on a GIF of a dry run, start to finish.
 - The repository is now github.com/Cygnux-Labs/Frontier-Autolab, and `CITATION.cff` sits at its root.
 - Removed what the papers replaced: the pilot's old README, paper outline and v2 plan, and a `requirements.txt` that
   only the pilot's API harness needed (the app has no dependencies; `harness/` asks for `anthropic` when it needs it).
