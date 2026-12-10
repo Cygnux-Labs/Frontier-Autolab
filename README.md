@@ -4,7 +4,7 @@
 
 **A team of AI agents that turns a goal into a researched, judged and built startup, and proves every claim it makes.**
 
-[![Version](https://img.shields.io/badge/version-0.2.0-2ea043)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.2.1-2ea043)](CHANGELOG.md)
 [![Python](https://img.shields.io/badge/python-3.9%2B-3776ab)](docs/install.md)
 [![Dependencies](https://img.shields.io/badge/dependencies-none-6e7781)](setup.cfg)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)

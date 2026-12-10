@@ -1,6 +1,12 @@
+import fcntl
 import http.client
 import io
 import json
+import os
+import pathlib
+import socket
+import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -8,6 +14,7 @@ import unittest
 import zipfile
 from unittest import mock
 
+from autolab import daemon
 from autolab.daemon import make_server
 from autolab.providers import ProviderError
 
@@ -190,6 +197,61 @@ class DaemonTests(unittest.TestCase):
         self.assertEqual(status, 400)
         reset = {r["role"]: r for r in json.loads(self.request("POST", "/api/roles/reset", {})[1])}
         self.assertTrue(reset["devrel"]["enabled"])
+
+
+class ServeOnceTests(unittest.TestCase):
+    """`autolab serve`: one copy per data folder, the port taken before any lab is touched, and a first line that says
+    where it runs. An agent following docs/agent-install.md read 200 from another program on the port while its own
+    server had died there, and the fallback it was given would have started a second copy on the same labs."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.data = pathlib.Path(tmp.name)
+        env = mock.patch.dict(os.environ, {"AUTOLAB_HOME": tmp.name})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def test_a_second_copy_on_the_same_data_stops_before_the_labs(self):
+        with open(self.data / "serve.lock", "a+") as held:
+            fcntl.flock(held.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            held.write("http://127.0.0.1:7341 (pid 4242)\n")
+            held.flush()
+            with mock.patch("autolab.daemon.make_server", side_effect=AssertionError("started a second copy")) as made, \
+                    self.assertRaises(SystemExit) as stop:
+                daemon.serve(port=0)
+        made.assert_not_called()
+        self.assertIn("already running", str(stop.exception))
+        self.assertIn("http://127.0.0.1:7341 (pid 4242)", str(stop.exception))
+
+    def test_a_port_another_program_holds_stops_before_the_labs(self):
+        other = socket.socket()
+        self.addCleanup(other.close)
+        other.bind(("127.0.0.1", 0))
+        other.listen()
+        port = other.getsockname()[1]
+        with mock.patch("autolab.daemon.Engine") as engine, self.assertRaises(SystemExit) as stop:
+            daemon.serve(port=port)
+        engine.assert_not_called()
+        self.assertIn(f"Port {port} is in use", str(stop.exception))
+
+    def test_its_first_line_reaches_a_log_file_and_a_second_copy_is_told_where_it_runs(self):
+        argv = [sys.executable, "-m", "autolab", "serve", "--port", "0"]
+        env = {**os.environ, "HOME": str(self.data), "TRACEKIT_NOTIFY": "0", "TRACEKIT_VIEW_LINKS": "0"}
+        root = pathlib.Path(__file__).resolve().parent.parent
+        log = self.data / "serve.log"
+        with open(log, "w") as out:
+            first = subprocess.Popen(argv, stdout=out, stderr=subprocess.STDOUT, env=env, cwd=root)
+        self.addCleanup(first.wait, 10)
+        self.addCleanup(first.terminate)
+        deadline = time.time() + 30
+        while "Frontier Autolab on" not in log.read_text() and time.time() < deadline:
+            time.sleep(0.1)
+        line = log.read_text()
+        self.assertRegex(line, rf"^Frontier Autolab on http://127\.0\.0\.1:\d+ \(pid {first.pid}\); Ctrl\+C to stop")
+        second = subprocess.run(argv, capture_output=True, text=True, env=env, cwd=root, timeout=30)
+        self.assertEqual(second.returncode, 1)
+        self.assertIn(line.split(" on ", 1)[1].split(";")[0], second.stderr)
 
 
 if __name__ == "__main__":

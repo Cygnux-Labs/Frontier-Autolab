@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.1
+
+- **One copy of the app per data folder.** A second `autolab serve` on the same labs used to resume or stop the labs
+  the first was running before it even tried its port, and with another port it ran them a second time, each copy
+  keeping its own count of the money in flight. Now it stops at once and says where the first one runs. A port
+  another program holds stops it before it touches a lab, with the port to try instead.
+- **`autolab serve` says where it runs:** its first line gives the address and its process id, and reaches a log file
+  at once (it used to stay in a buffer). The agent install guide goes by that line, not by whatever answers on the
+  port, and stops the app by that process id.
+- The release tag command tags the release pull request's merge commit, and only once it is merged
+  ([docs/releasing.md](docs/releasing.md)).
+
 ## 0.2.0, the first release of the app
 
 Frontier Autolab as an app you install and run: a team of AI agents that turns a goal into a researched, judged and

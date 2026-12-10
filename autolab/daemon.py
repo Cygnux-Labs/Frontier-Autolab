@@ -41,12 +41,19 @@ It listens on 127.0.0.1 only, refuses a non-local Host (DNS rebinding) and a cro
 only JSON bodies on POST, so a web page elsewhere can neither read the lab nor act on it.
 """
 
+import errno
 import json
+import os
 import pathlib
 import re
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
+
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None
 
 from . import compute, org
 from .db import DB, Bus
@@ -302,20 +309,59 @@ def make_handler(store, engine, bus):
 def make_server(port=7341, store=None, engine=None, data_dir=None, mock_delay=0.0):
     data = pathlib.Path(data_dir) if data_dir else data_home()
     data.mkdir(parents=True, exist_ok=True)
-    if engine is None:
-        engine = Engine(DB(data / "autolab.db"), Bus(), data, mock_delay=mock_delay)
-    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(store or Store(), engine, engine.bus))
+    # the port first: the engine resumes or stops the labs that were running as it starts, so a port that another
+    # program holds must fail before it
+    server = ThreadingHTTPServer(("127.0.0.1", port), BaseHTTPRequestHandler)
+    try:
+        if engine is None:
+            engine = Engine(DB(data / "autolab.db"), Bus(), data, mock_delay=mock_delay)
+    except BaseException:
+        server.server_close()
+        raise
+    server.RequestHandlerClass = make_handler(store or Store(), engine, engine.bus)
     server.daemon_threads = True
     server.engine = engine
     return server
 
 
-def serve(port=7341):
-    server = make_server(port, mock_delay=0.4)  # a dry run paced so a person can watch it work
-    print(f"Frontier Autolab on http://localhost:{port}  (Ctrl+C to stop)")
+def _hold(lock):
+    """Takes the data folder's lock for as long as this process lives; False when another process holds it. The kernel
+    holds it, so it ends with the process however that ends, and no file says who is running."""
+    if fcntl is None:  # lean: no fcntl on Windows, so one copy per folder isn't enforced there; Windows is not yet tested
+        return True
     try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        pass
-    finally:
-        server.server_close()
+        fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except OSError:
+        return False
+
+
+def serve(port=7341):
+    """One copy per data folder: a second one would resume the labs the first is running, and each would keep its own
+    count of the money in flight. Its first line says where it runs, or why it doesn't."""
+    data = data_home()
+    data.mkdir(parents=True, exist_ok=True)
+    with open(data / "serve.lock", "a+") as lock:
+        if not _hold(lock):
+            lock.seek(0)
+            where = lock.read().strip() or "its address isn't written yet"
+            raise SystemExit(f"Frontier Autolab is already running on {data}: {where}. Open that address, or stop "
+                             "that copy before starting another.")
+        try:
+            server = make_server(port, data_dir=data, mock_delay=0.4)  # a dry run paced so a person can watch it work
+        except OSError as e:
+            if e.errno != errno.EADDRINUSE:
+                raise
+            raise SystemExit(f"Port {port} is in use by another program. Start with --port {port + 1}, or another "
+                             "free port.") from None
+        where = f"http://127.0.0.1:{server.server_address[1]} (pid {os.getpid()})"
+        lock.truncate(0)
+        lock.write(where + "\n")
+        lock.flush()
+        print(f"Frontier Autolab on {where}; Ctrl+C to stop", flush=True)  # flushed: a log file is read while it runs
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            server.server_close()
