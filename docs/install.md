@@ -15,7 +15,8 @@ python3 -m venv ~/.autolab-env
 ~/.autolab-env/bin/autolab serve      # then open http://127.0.0.1:7341
 ```
 
-The newest code from GitHub instead (needs git): `pip install "git+https://github.com/Cygnux-Labs/Frontier-Autolab"`.
+The newest code from GitHub instead (needs git):
+`~/.autolab-env/bin/pip install "git+https://github.com/Cygnux-Labs/Frontier-Autolab"`.
 Or, from a checkout, with no install at all: `python3 -m autolab serve`. The app listens on this computer only and
 refuses requests from anywhere else.
 

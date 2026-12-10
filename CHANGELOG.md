@@ -11,9 +11,10 @@ built startup, or a checked answer to one question, and proves what it claims.
   ([docs/releasing.md](docs/releasing.md)).
 - **Labs.** Sixteen roles and two outside judges: research cycles of bets argued for and against from evidence, a
   Red Team, a board that picks, a built product with its tests, 24 simulated months, and real weeks whose outward
-  steps wait for your yes. Cruxes (what would change each call) and a ledger of them across cycles. A history lab
-  replays 1990 to 2040 era by era, and can be given its briefings when it is created, so an experiment gives every
-  system it compares the same world ([the era test](paper/autolab/results/eras/README.md)).
+  steps wait for your yes. Cruxes (what would change each call) and a ledger of them across cycles. Each decision
+  report lists what the board kills and what it keeps. A history lab replays 1990 to 2040 era by era; from Python,
+  `Engine.create_lab(..., briefings=[...])` gives it its briefings up front, so an experiment gives every system it
+  compares the same world ([the era test](paper/autolab/results/eras/README.md)).
 - **Questions** (`autolab ask`, or a lab with one question): an answer whose number is read by code from a verified
   claim, a percentage never given as a ratio, a search's stated total questioned, a number stated only in words sent
   back for its claim, and the source the question names preferred.
